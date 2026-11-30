@@ -1,0 +1,13 @@
+---
+description: Use agent-skills workflows from .cursor/skills
+alwaysApply: true
+---
+
+Before non-trivial technical work:
+
+1. Route via `.cursor/skills/using-agent-skills/SKILL.md`.
+2. Read and follow the matching skill under `.cursor/skills/<name>/SKILL.md`.
+3. Open the linked file under that skill's `references/` when the skill points to one.
+4. Prefer project skills over guessing; the user does not need to say "read skill" each time.
+
+These workflows come from https://github.com/addyosmani/agent-skills (MIT). They sit beside the existing `tools-*` skills and do not replace them.
