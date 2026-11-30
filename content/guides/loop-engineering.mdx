@@ -947,7 +947,7 @@ SKILL.md 存"怎么处理"（配方）。STATE.md 存"到哪了"（进度）。s
 <<<en>>>
 ## Before you start
 
-This guide syncs the full Chinese eight-lesson booklet **Loop Engineering: From Prompt to Loops** (AI随风) into the site, with clean diagrams at every key point.
+This guide syncs the full Chinese eight-lesson booklet **Loop Engineering: From Prompt to Loops** (AI Suifeng) into the site, with clean diagrams at every key point.
 
 Original PDF: [Download](/guides/Loop-Engineering.pdf)
 
@@ -979,7 +979,7 @@ This lesson nails one thing: what "loop" means and how it differs from your usua
 
 Suppose your project has 3 failing CI tests (A, B, C). You want AI to fix them.
 
-![Prompt vs Loop: two approaches](/articles/loop-engineering/figures/01-prompt-vs-loop-cards.png)
+![Prompt vs Loop: two approaches](/articles/loop-engineering/figures/en/01-prompt-vs-loop-cards.png)
 
 ### Core definition
 
@@ -993,7 +993,7 @@ This is not "write better prompts" (that's prompt engineering). It's a perspecti
 
 Look at the shape:
 
-![Prompt is one-shot, Loop spins itself](/articles/loop-engineering/figures/02-prompt-vs-loop-flow.png)
+![Prompt is one-shot, Loop spins itself](/articles/loop-engineering/figures/en/02-prompt-vs-loop-flow.png)
 
 The difference is **who repeats**. In a prompt, you push every turn. In a loop, it spins itself.
 
@@ -1043,7 +1043,7 @@ So a loop is just closed-loop control. Loop engineering means you become the the
 
 A loop you can trust breaks down into five parts, in order:
 
-![The five parts: Trigger → Act → Verify → Memory → Stop](/articles/loop-engineering/figures/03-five-parts.png)
+![The five parts: Trigger → Act → Verify → Memory → Stop](/articles/loop-engineering/figures/en/03-five-parts.png)
 
 1. **Trigger** — when it starts. You call it, a timer fires, or an event happens (e.g., code is pushed).
 2. **Act** — the work. Observing, choosing, and doing all live in this box.
@@ -1114,7 +1114,7 @@ A loop does not start itself. Something has to light the fire — that is the tr
 
 Do not confuse the trigger with the repeating actions inside the loop. The trigger is the ignition — it fires once, the loop starts spinning, and it keeps spinning until the stop condition is hit. The diagram below shows its place in the lifecycle:
 
-![One cycle's lifetime](/articles/loop-engineering/figures/04-loop-lifecycle.png)
+![One cycle's lifetime](/articles/loop-engineering/figures/en/04-loop-lifecycle.png)
 
 Three things to remember:
 
@@ -1132,7 +1132,7 @@ There are only three ways to ignite a loop:
 
 Arrange them on a line, and the direction matters:
 
-![Manual → Scheduled → Event](/articles/loop-engineering/figures/05-trigger-ladder.png)
+![Manual → Scheduled → Event](/articles/loop-engineering/figures/en/05-trigger-ladder.png)
 
 So the iron rule: **the more automatic the trigger, the harder the verification must be.**
 
@@ -1393,7 +1393,7 @@ The rule is four words: **show me the evidence**. Not "I fixed it," but "here is
 
 ### Verification is a ladder, not one thing
 
-![Verification is a ladder](/articles/loop-engineering/figures/06-verify-ladder.png)
+![Verification is a ladder](/articles/loop-engineering/figures/en/06-verify-ladder.png)
 
 Iron rule: start with the cheapest layer that can block this bug; only climb if it does not block.
 
@@ -1616,7 +1616,7 @@ Memory gives verify an "archive" — this round passed, record it, next round do
 
 ## Lesson 7 · Stop Conditions
 
-![When to stop? Three terminal states](/articles/loop-engineering/figures/07-stop-conditions.png)
+![When to stop? Three terminal states](/articles/loop-engineering/figures/en/07-stop-conditions.png)
 
 Trigger is the gas pedal; stop condition is the brake. A loop without brakes does not crash — it quietly burns your money, round after round. The last of the five parts: when to stop, and how to make it stop safely.
 

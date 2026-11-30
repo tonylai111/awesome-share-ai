@@ -234,32 +234,32 @@ Both keys stay in this Chrome profile on your machine. Do not put them in a scre
 
 Pick a public watch page with native captions. The URL should look like `https://www.youtube.com/watch?...`.
 
-Click the extension icon, or use the 字幕模式 control near the like button and choose 侧边栏. The side panel shows `Fetching transcript`, then a timestamped original transcript.
+Click the extension icon, or use the `字幕模式` (Caption Mode) control near the like button and choose `侧边栏` (Sidebar). The side panel shows `Fetching transcript`, then a timestamped original transcript.
 
 That is a successful install. The next checks confirm the rest still works.
 
 Use the dropdown at the top of Transcript.
 
-| What you want | Choose |
+| What you want | Choose (extension UI label) |
 | --- | --- |
-| The video's own captions | 原文 |
-| Simplified Chinese | 中文 |
-| Japanese | 日本語 |
-| English plus Chinese | 英语-双语 |
-| Japanese plus Chinese | 日语-双语 |
+| The video's own captions | `原文` |
+| Simplified Chinese | `中文` |
+| Japanese | `日本語` |
+| English plus Chinese | `英语-双语` |
+| Japanese plus Chinese | `日语-双语` |
 
 Chinese and Japanese modes call DeepSeek in small batches. The current line bolds with the audio, and the list stays centered. Click a timestamp to seek.
 
-字幕模式 also controls where captions sit on the video.
+`字幕模式` (Caption Mode) also controls where captions sit on the video.
 
-| Option | Result |
+| Option (UI label) | Result |
 | --- | --- |
-| 侧边栏 | Side panel only |
-| 关闭 | Overlay off |
-| 视频下方 | Overlay under the video |
-| 视频上方 | Overlay above the video |
+| `侧边栏` | Side panel only |
+| `关闭` | Overlay off |
+| `视频下方` | Overlay under the video |
+| `视频上方` | Overlay above the video |
 
-The same control exists at the top of the side panel, labeled 侧边栏 / 关闭字幕 / 视频下方 / 视频上方.
+The same control exists at the top of the side panel, labeled `侧边栏` / `关闭字幕` / `视频下方` / `视频上方`.
 
 Open Overview. The first visit asks DeepSeek for a structural digest. You should see Summary, Core Points, Next Actions, Terms Explained Simply, plus Chapters and Key Quotes. Chapters and quotes are seekable.
 
@@ -270,7 +270,7 @@ To save a note, click the video first, then use the keyboard.
 | `n` | Save a text note |
 | `c` | Save the current frame as an image note |
 
-Notes can show This Video or All Notes. Each note has Google Docs and 石墨 buttons. The header also has `Docs All` and `石墨 All`.
+Notes can show This Video or All Notes. Each note has `Google Docs` and `石墨` (Shimo) buttons. The header also has `Docs All` and `石墨 All`.
 
 The extension cannot log into Google Docs for you. It copies the note to the clipboard and opens a new document. You paste. Shimo works the same way.
 
@@ -286,7 +286,7 @@ Settings has two extras you can ignore on day one. `Video subtitle style` switch
 
 Empty panel, or no transcript. Confirm you are on a normal watch page. Confirm the video has native captions. Open Settings and check the Supadata key. Then Reload YouTube Digest on `chrome://extensions` and refresh YouTube. This build will not fall back to AI transcription.
 
-No 字幕模式 button. Reload the extension, then refresh the video. The current build repositions itself when YouTube's action bar changes. Wait a second after the page loads.
+No `字幕模式` (Caption Mode) button. Reload the extension, then refresh the video. The current build repositions itself when YouTube's action bar changes. Wait a second after the page loads.
 
 `c` does not save a frame. Reload the extension, confirm the video is visible, and confirm Chrome still grants the tab permissions.
 
