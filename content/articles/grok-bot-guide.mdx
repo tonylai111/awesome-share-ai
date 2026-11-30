@@ -253,3 +253,245 @@ Bot 每次被新消息叫醒，都会重新装载人设、技能和到目前为�
 ---
 
 *免责声明：本文是对公开材料的改写和步骤整理，不是原文转载，也不构成官方用量说明。产品限制、设置和计费口径可能会变，操作前请以你当前账号里的说明为准。*
+
+<<<en>>>
+![Cover: How to Use Grok Bot Without Burning Your Quota](/articles/grok-bot-guide/slide_01.png)
+*A minimalist whiteboard guide to low-cost, high-output Grok Bot workflows*
+
+Many people subscribe to an expensive tier, yet still burn through their weekly quota before Wednesday.
+
+The problem usually isn't "asking too many questions." It's that **every time a Bot wakes up, it re-reads weeks of chat history, loads unused skills, and ingests full-page screenshots.**
+
+> **TL;DR｜The Whole Guide in 30 Seconds**
+>
+> - **Understand how quota is actually spent**: It's not billed per message—re-reading long histories and clicking around in browsers drain the most quota.
+> - **Build an "idle-free" mini-team**: One front-desk entry + one shared folder + pass file paths instead of pasting text + offload repetitive checks to scripts.
+> - **Align first, demand evidence when coding**: Don't just push for faster code generation—make the Bot run its own checks and hand back verifiable proof.
+> - **Bottom line**: Getting value out of Grok Bot isn't about writing shorter prompts or spinning up 20 bots on day one. Follow the steps below in order; even the first few will cut waste dramatically.
+
+---
+
+## 00｜First Things First: It's Not Billed by Message Count
+
+![The Illusion vs. True Cost Driver](/articles/grok-bot-guide/slide_02.png)
+*The true cost driver: re-reading your entire chat history on every reply*
+
+In an X subscription, Grok Bot, Grok chat, image generation, voice, and Cursor often draw from the same weekly quota pool.
+
+Grok Bot doesn't charge you by how many messages you send—it charges for how much work it does to answer: calling tools, opening browsers, dispatching cloud helpers, and **re-reading the entire conversation history before every single reply.**
+
+That last one is the easiest to miss.
+
+If you've chatted with a Bot for three weeks, every new message can force it to re-read all three weeks of context. The reverse is equally true: **an idle Bot that nobody wakes up costs nothing, no matter how long its old history is.**
+
+> The real way to save quota isn't "talking less"—it's: **don't wake a Bot unless needed; once awake, make it read less, click less, and repeat less.**
+
+Three simple principles for beginners:
+
+- **Idle is free**: Bots sleep by default and only wake up when there's actual work.
+- **Pass paths, never paste walls of text**: Write research, drafts, and briefs to files, and reply in chat with just "result is at this path." Conversations stay tiny.
+- **Script what repeats**: Turn recurring checks, digests, and monitoring into tiny commands; let the Bot only inspect the output and decide whether to ping you.
+
+![Three Golden Rules to Save Quota](/articles/grok-bot-guide/slide_03.png)
+*Three golden rules: idle is free, pass file paths, script repetitive work*
+
+---
+
+## 01｜Start with One Shared Folder for the Whole Team
+
+![Shared ledger folder structure and security red line](/articles/grok-bot-guide/slide_04.png)
+*All Bots share one cloud computer: folder layout and the security red line*
+
+In Grok Bot, the cloud computer is bound to your account, not to an individual Bot. Every Bot you own can see the exact same files—this is the foundation for all division of labor.
+
+Have your current Bot create a fixed shared directory, such as `ledger/`:
+
+- `board.md`: A task board everyone can scan at a glance
+- `tasks/`: One task card per job
+- `results/`: Finished drafts and research conclusions
+- `corrections/`: Mistakes you've corrected, ready to be distilled into reusable skills
+
+**A task card only needs four fields:**
+
+- **Goal**: What outcome you want
+- **Inputs**: Which files/materials it may read
+- **Done when**: What counts as finished
+- **Do not**: Explicit boundaries on what to avoid
+
+You define the goal; let the Bot figure out the steps. Don't turn a task card into a 10-page manual.
+
+> **Security red line**: This cloud computer has no isolation between Bots—anything one Bot can read, every other Bot can read. Never store passwords, tokens, or API keys on it.
+
+---
+
+## 02｜Keep Only One "Front Desk" Instead of Chatting with Every Bot
+
+![Single Front-Desk Bot Routing](/articles/grok-bot-guide/slide_05.png)
+*Single front-desk entry: write task cards and route by path, never bloat chat*
+
+If you already have several Bots, designate one as your sole entry point—your "front desk." Phone notes, shared links, and off-the-cuff ideas all go there first.
+
+The front desk only does three things:
+
+- Understand what you want
+- Write a task card
+- Route it to the right specialist
+
+It never writes articles, runs research, or edits code itself. That keeps its thread free of huge walls of text so your quota isn't dragged down by bloated chat history.
+
+When handing off work, just say "go read this task card"—never paste the full source material into chat, or it will be re-read on every subsequent turn.
+
+---
+
+## 03｜One Role per Bot, Only the Skills It Actually Needs
+
+![Specialist Bot with Short Persona and Minimal Skills](/articles/grok-bot-guide/slide_06.png)
+*Specialist Bots: short personas, minimal skills, retire after two idle weeks*
+
+When writing a Bot's persona, cover just five things: what it owns, who it reports to, what it can read, what it can write, and its **anti-responsibilities** (what it must not do).
+
+**Keep the persona short.** A Bot re-reads its persona on every step—a 2,000-word persona is a tax paid on every single turn.
+
+The same goes for skills. A Bot that only drafts articles doesn't need flight booking, repo editing, or shopping skills enabled. Loading only what the role needs keeps context lean and behavior reliable.
+
+Don't create Bots you don't need yet:
+
+> If a Bot has no tasks for two consecutive weeks, merge or retire it. Twenty Bots is not the goal—stop once your setup is enough.
+
+---
+
+## 04｜When a Chat Gets Long, Open a Fresh Window
+
+![Avoid Mid-Task Interruptions and Reset Context Cleanly](/articles/grok-bot-guide/slide_07.png)
+*Start a fresh chat once a milestone finishes, and avoid mid-task interruptions*
+
+A Bot's memory, skills, and scheduled jobs belong to **the Bot**, not to a specific chat window.
+
+An old thread nobody posts in costs zero quota. But if you keep replying in the same long thread, the entire old history gets re-read on every turn.
+
+Build two habits:
+
+- **Reset on milestones**: Once a phase finishes or the chat grows long, write a few handoff lines into the shared folder, open a fresh empty chat, and point to that path.
+- **Stop interrupting mid-flight**: Every follow-up you fire while a Bot is working forces it to pause, reload the entire context, and restart.
+
+---
+
+## 05｜Script Repetitive Checks; Don't Wake the Bot If Nothing Changed
+
+![Lightweight Script Pre-Check and Zero-Cost Sleep](/articles/grok-bot-guide/slide_08.png)
+*Let a tiny script diff first: stay asleep at zero cost if nothing changed*
+
+Many users schedule a Bot to periodically "check for updates." If the Bot opens pages, reasons, and writes a reply every time—even when the answer is "nothing changed"—your quota is already spent.
+
+A far better pattern:
+
+1. Hand "did anything change?" to a 15-line script.
+2. Let the script fetch and diff the state.
+3. **Only wake the Bot if something actually changed**; otherwise, let it keep sleeping.
+
+The same applies to daily briefings and weekly summaries: collect raw numbers into a few clean lines via a command first, then let the Bot read those lines and decide whether to notify you. Never make it rethink the same routine from scratch every day.
+
+---
+
+## 06｜Research Once, Save to a File for Everyone to Read
+
+Don't let three Bots search the exact same topic independently.
+
+Assign one Bot to research and write its findings into the shared folder; every other Bot simply reads that file. That's a **shared cache**: pay the research cost once, then pay only cheap file reads afterward.
+
+And remember Rule #2: Bots should never paste long essays to each other in chat—one sentence plus a file path is enough.
+
+---
+
+## 07｜Call APIs Over Browsers, Read Text Over Screenshots
+
+![Built-in Search & Plain Text vs. Expensive Browser Clicks & Screenshots](/articles/grok-bot-guide/slide_09.png)
+*Prefer built-in search and plain text; save browsers and screenshots for when they truly matter*
+
+Opening a browser, clicking page by page, and taking piles of screenshots is usually the most expensive way to gather data.
+
+- **Use built-in search & APIs**: For public X posts, use built-in search tools instead of making a Bot click through 40 web pages. If a connected service or CLI command can fetch the data, don't open a browser tab.
+- **Read text, not full-page screenshots**: Reading a page as text costs a tiny fraction of reading it as an image. Save screenshots for verifying layout, inspecting visual bugs, or reviewing design mockups—never attach them by default.
+- **Match model weight to task weight**: Routine edits and small PRs don't need the heaviest model or cloud job every time. Heavy tasks stay heavy—just make sure you only do them once and don't pay extra to re-read old chat.
+
+---
+
+## 08｜Batch Related Questions into One Message
+
+Every time a new message wakes a Bot, it reloads its persona, skills, and conversation history.
+
+Splitting five small questions about the same task into five messages can trigger **five context reloads**; putting them in one message usually reloads **once**.
+
+Keep the boundary clear:
+
+- **Batch** related questions that share the same materials into one message.
+- **Separate** unrelated tasks so they don't tangle together.
+
+---
+
+## 09｜When Coding with a Bot: Align First, Then Demand Evidence
+
+![Verification Matters More Than Generation](/articles/grok-bot-guide/slide_10.png)
+*The bottleneck isn't writing code anymore—it's proving the code actually works*
+
+Everything above is about saving quota. When writing code, another rule matters just as much: **the slowest part today isn't generating code, it's verifying it's actually right.** Pushing a Bot to generate faster while reviewing by eye only creates more rework.
+
+### A Beginner-Friendly Starting Point
+
+Start with `poteto`'s `pstack` workflow plugin (available in the Cursor marketplace or Grok Bot):
+
+- Run `/setup-pstack` whenever you need to adjust model routing.
+- In Cursor, type `/poteto-mode` and press `Option + Enter` (not plain Enter) to save it as a custom mode so every turn carries the rules automatically.
+
+### Align Before Coding, Verify Before Accepting
+
+- **Restate the problem first**: Before touching code, have the Bot restate in its own words what the problem is, which files it will read, and what "done" means. Never rush into messy threads or vague logs without aligning first.
+- **Refuse verbal claims**: "I fixed it" is not a deliverable. Require evidence anyone can verify without replaying the chat—failing-then-passing tests, before/after screenshots or recordings, and key logs. Turn fixed checks into commands the Bot runs rather than ad-hoc instructions.
+
+### Five-Step Progressive Autonomy (Don't Grant Full Permissions on Day One)
+
+1. Do the task once yourself to define quality bars and signals to watch.
+2. Hand your verification method to the Bot.
+3. Require self-verification at every stage—stop immediately on failure.
+4. Turn recurring mistakes into skills, scripts, or lint rules.
+5. Only after the flow is rock-solid, hook it up to cron jobs or event triggers.
+
+Running an unverified workflow fully autonomous overnight is the fastest way to burn quota on bad output.
+
+### Four Common Coding Traps
+
+- **Reject quick hacks**: Workarounds left in your codebase get copied as "examples" by future Agents. Fix root causes whenever possible.
+- **Encode rules in tooling, not prose**: Put constraints into type checks, compiler flags, and linters. Hard guardrails beat repeated prompting.
+- **Ship in small, independently verifiable slices**: Huge diffs hide bugs until the end, when debugging is most expensive.
+- **Invest in verification tools over critic Bots**: Giving a Bot real runtime checks and repeatable evidence beats having multiple models debate an abstract plan.
+
+---
+
+## Red Lines｜Rules You Should Never Cross
+
+![Approval Before Action and Turning Corrections into Skills](/articles/grok-bot-guide/slide_11.png)
+*Approval before action always beats cleanup; record corrections in corrections/*
+
+- **High-risk actions require explicit approval**: Sending messages, placing orders, deleting data, publishing, or touching production/accounts should always be drafted or proposed first and executed only after your nod.
+- **"Stop now" can't undo finished actions**: Stopping a chat only halts pending steps—prior approval always beats post-hoc recovery.
+- **Never put secrets on the shared cloud computer**: Every Bot shares the same environment—keep passwords, tokens, and keys off it.
+- **Persist every correction into `corrections/`**: Don't just correct a Bot once in chat. Periodically distill `corrections/` into shared skills so the whole team improves without bloating personas.
+
+### A Practical Rollout Pace
+
+Don't build a 20-Bot org chart on day one. Start with:
+
+1. One front-desk Bot
+2. One helper Bot for creating new Bots
+3. One or two specialist Bots doing real work
+
+Run a few real tasks through task cards. Once "never paste walls of text into chat" becomes muscle memory, layer in scripts, budgets, and extra roles one step at a time.
+
+> Quotas run dry not because you have too many Bots, but because you wired them like a group chat: endless history, repeated copy-pasting, and rethinking the same routine from scratch every day.
+>
+> Wire them like a lean team instead: **one entry point, one shared folder, short messages pointing to file paths, and scripts for anything repetitive. Idle Bots cost nothing—the goal is getting far more done with the exact same quota.**
+
+![Global Collaboration Architecture Summary](/articles/grok-bot-guide/slide_12.png)
+*Global collaboration architecture: get far more done with the same quota*
+
+*This article is a synthesis and step-by-step guide based on public materials, not an official usage policy. Product limits, settings, and billing rules may change—always verify against your current account details before acting.*
