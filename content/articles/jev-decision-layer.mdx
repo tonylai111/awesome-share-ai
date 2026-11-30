@@ -277,3 +277,266 @@ Jev 能取代的，是大模型的一种特定用法。被当作一个昂贵、�
 Jev 本身能否成为这样的决策层，取决于文档目前还无法回答的几件事。独立评测。对抗性输入下的表现。价格是否稳定。以及校准在 TypeSafe 自家工作流之外，能保持多好。而这种架构模式并不依赖 Jev。有界的问题，类型化的答案，显式的置信度，再加上由代码承担后果。无论用哪种模型，这都是构建智能体的好方法。
 
 作者 Akshay Shinde。他的头衔是 AI 工程师，以及智能体 AI 工程师。
+
+<<<en>>>
+
+Adapted from [Akshay Shinde](https://akshayshinde.com/blog/jev-and-the-decision-layer), October 8, 2026 (~19-minute read). The original page has only a social-sharing cover image and no inline illustrations. `Choice`, `Score`, and `Noul` are API type names and are kept as-is throughout.
+
+This article walks through the documentation for TypeSafe AI's Jev. You give it a state and a set of typed questions; it returns calibrated `Choice`, `Score`, and `Noul` answers. We separate what the docs state from what the vendor claims, look at where Jev fits in an agent—and where it doesn't—and explain why it complements an LLM rather than replacing one.
+
+A lot of production LLM code follows the same familiar ritual. The prompt ends with: pick only from `billing`, `technical`, or `sales`. You call the model, strip whitespace, lowercase the output, and hope it doesn't tack on an extra sentence of explanation. If it does, you fall back to a default. Some teams retry. Some wire up JSON schemas and structured outputs. That constrains the shape of the answer—yet you still have almost no idea how confident the model actually is.
+
+That ritual exists because generative models emit strings, whereas software at a decision point usually wants a branch, not a string.
+
+That is where Jev starts. TypeSafe AI launched it in early access on September 15, 2026. It does not generate text. You hand it a state and a set of typed questions, and it returns typed answers with probabilities. TypeSafe calls it the first System One model, borrowing Kahneman's term for fast, intuitive System 1 thinking. Simon Willison agrees with Maggie Appleton's label and prefers calling it a *decision model*—a name that says plainly what it does.
+
+This post reads outward from the docs. First, we separate three things: what the documentation specifies, what TypeSafe claims, and what engineering inferences follow. Then we look at where a model like this belongs inside an agent.
+
+## What Actually Shipped
+
+Unless noted otherwise, everything below comes from the TypeSafe documentation for `jev-1.13.0`.
+
+There is a single endpoint: `POST /v1/systemone`. A request contains `state`, `model`, and a `questions` map. State is text—a string, a JSON object, or a collection of texts. Images, audio, and video are not accepted. Each question has your own caller-defined ID (which the model never sees), a `type`, `instructions`, and usually `criteria`.
+
+Here is what a request looks like. The ticket reports a duplicate charge on order A-104 and asks for a refund. The refund policy states duplicate charges are eligible for a refund. Three questions ask which team should handle it, how frustrated the customer appears, and whether the ticket explicitly requests a refund or credit.
+
+```json
+{
+  "model": "jev-latest",
+  "state": {
+    "ticket": "I was charged twice for order A-104. Please refund the duplicate.",
+    "refund_policy": "Duplicate charges are eligible for a refund."
+  },
+  "questions": {
+    "team": {
+      "type": "choice",
+      "instructions": "Which team should handle `ticket`?",
+      "criteria": {
+        "billing": "Charges, invoices, refunds",
+        "orders": "Delivery, cancellation, returns",
+        "account": "Login, profile, security"
+      }
+    },
+    "frustration": {
+      "type": "score",
+      "instructions": "How frustrated does the customer appear in `ticket`?",
+      "criteria": ["Calm and factual", "Frustrated but civil", "Very angry"]
+    },
+    "refund_requested": {
+      "type": "noul",
+      "instructions": "Does `ticket` explicitly request a refund or credit?"
+    }
+  }
+}
+```
+
+The response returns answers keyed by your question IDs. `Choice` returns the selected `choice`, a `probabilities` map across every option, and `confidence`. `Score` returns a `score`—a position along the ordered levels that can land between levels—plus `probabilities`, `confidence`, and a `legend`. `Noul` returns only a `noul`, the probability that the answer is "yes." `Noul` has no separate confidence field because that probability *is* the uncertainty.
+
+Each question sees only the shared state and nothing else. No answer becomes context for another question, and no answer can escape the options defined in your code. What those values mean and what happens next is up to your application code.
+
+There are several hard constraints:
+
+`Choice` supports up to 255 options. `Score` takes 2 to 10 ordered levels.
+
+Questions in the same request are evaluated independently and in parallel against the same state. One answer never feeds into another. If a later question truly depends on an earlier answer, your code issues a second request.
+
+`jev-1.13` has a 64k token budget per request, with the state plus the longest single question capped at 32k tokens.
+
+Its primary training language is English. Other languages work, with lower accuracy.
+
+Fine-tuning is not supported. Every account shares the same weights. Domain adaptation happens entirely through state, instructions, and criteria.
+
+`jev-latest` is a moving alias that switches whenever a new version ships. The model page recommends pinning a specific version once you have tuned thresholds against it. That is good advice for any model; for Jev, it is essential.
+
+Its training method is called RLCD—Reinforcement Learning for Calibrated Decisions. TypeSafe positions it alongside RLHF and RLVR as a third post-training objective, optimizing for "epistemically honest probabilities" rather than human preference. That is TypeSafe's own description; there is no independent technical paper or third-party benchmark to cross-check it against yet.
+
+## Decompose the Question
+
+The most repeated advice in the docs is: decompose. Ask the kind of judgment "a knowledgeable person with the right context could make in one second." Do not ask Jev to "analyze this message and determine the best course of action." Ask separate questions: Is it asking for a refund? Does it reference an unfulfilled order? How frustrated is the sender? Then combine those answers in code.
+
+This advice follows directly from the architecture. Because questions are independent, adding another one is cheap. Ten narrow questions take roughly the same latency as one. Because every answer is a typed value with a probability, combining them is just a weighted sum or a rule anyone can read in code review. TypeSafe's "composite scoring" pattern captures this cleanly: when priorities change, you adjust a coefficient, not a prompt.
+
+The docs push this even further with *speculative fan-out*: ask every question your code *might* need—including ones only relevant to certain branches—and discard the unused answers. For example, triage a ticket and score bug severity in the same call; if it turns out to be a billing issue, simply throw away the severity score. The primitives page cites a cookbook where batching 13 questions into one call was 11.5x cheaper and 9.6x faster than 13 separate calls (the cookbook's own summary cites 12.2x and 10.0x). The exact multiplier matters less than the direction: asking extra questions in the same request is nearly free.
+
+The hidden cost is that the question set itself becomes the program. Someone has to decide which atomic judgments add up to "should this ticket be escalated?" and write clean, mutually distinct criteria—then maintain them as the product evolves. That is real design work, closer to feature engineering in classical ML than prompt writing. Jev shifts effort from parsing outputs to designing questions. Usually that is a good trade, but the work does not vanish.
+
+## Getting Confidence Right
+
+Confidence is Jev's most architecturally interesting feature, so it is worth being precise about what the number actually is.
+
+For a `Choice` with `n` options, confidence measures how far the top probability sits above a uniform distribution, scaled to 0–1:
+
+```
+confidence = (p_max − 1/n) / (1 − 1/n)
+```
+
+When all options are equally likely, confidence is 0. When all probability mass sits on one option, it is 1. Only the maximum probability enters the formula, so `(0.6, 0.3, 0.1)` and `(0.6, 0.2, 0.2)` both yield a confidence of 0.4. `Score` uses a different order-aware formula: probability spread across adjacent levels reduces confidence less than probability split across opposite ends. For `Noul`, if you want a comparable scalar, the docs suggest `|2p − 1|`.
+
+Two consequences follow.
+
+First, confidence is not a separate signal emitted by the model—it is a statistic computed from the exact same distribution you already received. The docs are transparent about this and note alternatives that may suit specific decisions better, such as `p_max` itself or the ratio between the top two probabilities.
+
+Second, *calibration* applies to probabilities—and to a *batch* of predictions, not a single one. Outcomes assigned 0.8 probability should be right roughly 80% of the time in aggregate; any individual prediction can still be wrong. And the `confidence` field is a rescaling of `p_max`, not a probability itself. A confidence of 0.8 does not mean an 80% chance of being right; on a three-way `Choice`, it corresponds to a top probability of about 0.87. The docs keep those two concepts distinct, and your thresholds should too.
+
+Calibrated confidence is useful because it lets code take different actions on the same answer. In the docs' voice-banking example, anything below a floor escalates to a human; medium confidence is enough to display a balance; transferring funds requires a much higher bar to execute automatically versus asking the user to confirm.
+
+The model reports how certain it is. Code decides what that certainty is worth for each action. The same confidence that is good enough to show a balance is not good enough to move money. Those thresholds must be tuned on your own labeled data, never copied on faith.
+
+The numbers in the example are purely illustrative. The docs state plainly that appropriate thresholds depend on your domain and data: start conservative and plot confidence against accuracy on your own labeled set. In short, Jev supplies an uncertainty signal; deciding how much to trust it at each threshold remains the application's job.
+
+## Unpacking "Does Not Hallucinate"
+
+The launch post says Jev "cannot hallucinate" and has a 0% type-error rate. The second claim holds by construction: the output space is literally your defined set of options, so the model can never return `"biling"` or an apology paragraph. The launch post itself adds that 0% is "not empirically measured" because schema adherence is guaranteed.
+
+The first claim needs narrowing. Jev cannot invent values outside your options, but it can still pick the *wrong* option—confidently or otherwise. Colloquially, "hallucination" bundles two things: fabricating content and stating something false as true. Jev eliminates the first at the boundary. For the second, calibration makes errors visible rather than impossible.
+
+TypeSafe's own cookbooks draw this line more clearly than the launch copy. The structured-extraction cascade cookbook puts it bluntly: "Schema validation is necessary, not sufficient. It catches structural errors and never catches semantic ones." The self-consistency cookbook runs eight `Choice` questions on a borderline moderation post, repeated 15 times per condition. Jev repeated its majority label 90.8% of the time—within the 87.5% to 100% range of tested LLM setups—with lower probability variance than five of six LLM conditions, yet still flipped labels on 2 of the 8 questions. The cookbook's remedy is a 0.60 floor on top probability: below it, emit `uncertain` and route to human review. With that gate, Jev's consistency rose to 99.2% while still auto-labeling 74.2% of answers. One post repeated 15 times is a tiny experiment—it demonstrates the mechanism rather than benchmarking the model.
+
+The fair reading is that Jev makes decisions typed and inspectable, and gives code a signal for when not to trust them. Correctness still comes from well-written questions, clean state, and code that treats low-confidence answers as "unknown."
+
+## Where It Fails
+
+TypeSafe publishes a *Jaggedness* page for `jev-1.13` (last reviewed October 2, 2026). For engineers deciding whether to depend on this model, it is one of the most useful and refreshingly candid pages in the docs.
+
+| Failure Mode | What the Docs Say |
+| --- | --- |
+| Literal interpretation | It answers the question you wrote, not the one you meant. Negations and implicit conditions are read literally. |
+| Math and numbers | Counting is unreliable. Numeric encodings like hex colors perform poorly. Do not interpolate `Score` positions to infer exact magnitudes. |
+| Dates | It reads dates as text, not ordered quantities. Extract date components as `Choice` values and compare them in code. |
+| Indirect phrasing | Double negatives and multi-hop questions degrade accuracy. |
+| Large, irrelevant state | More irrelevant text means lower accuracy. Filter first. |
+| Adversarial content | State is not treated as hostile by default. Injected instructions or text arguing for its own classification "can shift answers." |
+| Criteria and option order | Contradictory criteria cause failures. In `Choice`, the model can exhibit bias toward the first option. |
+| Generation | It is not trained to emit text. Chaining `Choice` calls to simulate generation is slow and poor. |
+
+Some of this is routine engineering hygiene—keep arithmetic in code. Two items matter acutely for agent builders.
+
+First, adversarial content means Jev is not itself a prompt-injection shield. A Jev-based guardrail reading untrusted input faces the same pressure as any other model reading untrusted input. It may be cheap enough to run on every message, and an attacker cannot make it emit harmful text because it emits no text at all—but clever phrasing can still shift a probability. Jev guardrails need adversarial testing just like any other guardrail.
+
+Second, literal interpretation means question wording carries more weight than it first appears. When a decision goes wrong and you catch yourself explaining "what I really meant was…", the docs note that your explanation is the missing half of the instruction. That is good advice—and a maintenance burden that scales with the number of questions.
+
+## How Much Weight Each Claim Carries
+
+Speed and cost are the headline numbers on TypeSafe's own pages. Below is what the primary sources say, alongside TypeSafe's caveats (with my own editorial notes clearly marked).
+
+| Claim | Source | Caveat |
+| --- | --- | --- |
+| \$0.042 per million input tokens; output tokens free | Model page, launch post | The launch post notes: "We cannot prove it is not subsidized." |
+| 70–500 ms end-to-end; "most queries finish in ~100 ms" | Launch post, *How to build* guide | Benchmarks were "typically" run from a team laptop on the US West Coast, where the service is hosted. |
+| 193.6x faster, 444.6x cheaper | Launch post, workflow evals | TypeSafe expects these to sit "on the high end of real-world gains." Workflows were built by its own team; reference answers were the average of two frontier LLMs. |
+| Intelligence comparable to LLMs on System One tasks | Launch post | Workflow evals compare against LLM reference answers, not ground-truth labels. My reading: the post does not tie this headline claim to a single specific benchmark. |
+| 0% type-error rate | Launch post | Guaranteed by construction, not empirically measured. |
+| 100k tokens/sec, 80 requests/sec | Model page | Rate limits are "actively tuned" and may change without notice. |
+
+All of these numbers come from TypeSafe, and the rest of this analysis does not depend on independent benchmarks of them. Pricing is public; anyone with access can measure latency from their own region. The claim that deserves the most scrutiny is intelligence parity, since it is measured against other models on TypeSafe's own chosen workflows. To TypeSafe's credit, it states those caveats in the open—and anyone quoting the headline multiples should carry the caveats along with them.
+
+## What the Docs Say About Agents
+
+One line in the *How to build* guide reframes everything above: "System One is TypeSafe's model for building AI-powered software, not agents. It does not generate code or choose its own next action." The guide contrasts three architectures: traditional software; LLM agents ("every loop iteration is another chance to go off the rails"); and AI-powered software, where code owns control flow and the model makes narrow, constrained judgments. Its recommendation: whenever a workflow can express the same behavior, skip the agent `while` loop.
+
+So the vendor's own stance is not "build agents with Jev." It is closer to "use Jev so you need fewer agents." That is a sensible stance on one of the hardest parts of agents: every open-ended control-flow decision an LLM makes is another opportunity to fail. A decision model offers a middle path—keep model judgment at those junctions while keeping control flow in code.
+
+In practice, agents and AI-powered software are not mutually exclusive. A real agent is a loop packed with small decisions, most of which are not open-ended: Which specialist handles this? Is this retrieved passage relevant? Does the draft cite anything absent from the source? Is this action risky enough to require human sign-off? Every one of those is a bounded question with a finite answer space. In a pure-LLM agent, all of them flow through the same generative model as text or tool calls.
+
+That is where Jev belongs: not as the agent's brain, but as the decision layer embedded inside it.
+
+## Where It Fits Inside an Agent
+
+The patterns and cookbooks in the docs cover several decision points in an agent. In every case, Jev answers a bounded question and code acts on the result.
+
+| Spot | How It's Used |
+| --- | --- |
+| Routing | Classify intent and complexity, then dispatch to deterministic code, a specialized LLM, or a human. Called *intent routing* in the docs. |
+| Tools & skills | The skill-recommendation cookbook ranks 182 agent skills for a user turn, re-checks the top three with full descriptions, and allows rejecting all of them—TypeSafe reports cutting misloaded skills by more than half. The function-calling cookbook maps a request to a function name and closed-set arguments, each answered as a `Choice` with its own confidence. |
+| Model escalation | The extraction cascade runs a cheap LLM first, then asks Jev a `Noul` per field to check for anomalies. Only flagged fields escalate to a reasoning model—validation-triggered escalation, not upfront model selection. (This cookbook still runs `jev-1.12`.) |
+| Guardrails | One request per message, inbound and outbound: a `Noul` per harm category and a `Score` for severity. Code decides whether to allow, review, block, or escalate based on thresholds. |
+| Verification | The citation-check cookbook runs a plain string match first to catch fabricated quotes, then uses a `Choice` to ask whether the context supports, contradicts, or never mentions the claim. Anything below threshold goes to a human. |
+| Fallbacks | Most patterns include a branch for "uncertain" or "flagged" answers: humans for routing, guardrails, and citation checks; a stronger model for cascades; loading no skill for skill recommendation. |
+
+Below is an illustrative design—not a TypeSafe sample—combining these pieces for one turn of a customer-support agent handling a refund request.
+
+The LLM is the only component that writes prose. Jev answers narrow questions about the incoming request and narrow questions about the draft. Code owns every state transition and every side effect. Humans only see cases routed to them by confidence gates or policy limits.
+
+First, code assembles state (ticket, order record, refund policy). The first Jev call classifies the request and runs screening checks; code enforces thresholds. On the automated path, the LLM drafts a reply and proposes a refund—the part that actually needs generation. The second Jev call checks the draft against state. Code enforces dollar limits and issues the refund via an idempotent call. Anything uncertain, flagged, or above the auto-refund cap goes to a human.
+
+```typescript
+const screen = await systemOne({ state, questions: screeningQuestions });
+const team = screen.answers.team;
+
+if (team.confidence < THRESHOLDS.route) return toHuman('unclear request');
+if (screen.answers.injection_attempt.noul > THRESHOLDS.injection)
+  return toHuman('suspicious');
+if (team.choice !== 'billing') return handOff(team.choice);
+
+// The LLM proposes; it never executes.
+const draft = await llm.draftReply({ ticket, order, policy });
+
+const check = await systemOne({
+  state: { ticket, order, policy, draft: draft.text, proposed: draft.action },
+  questions: draftChecks, // grounded_in_order, within_policy, promises_beyond_policy
+});
+
+// Two checks should be "yes"; one being "yes" flags a problem.
+const draftOk = ['grounded_in_order', 'within_policy'].every(
+  id => check.answers[id].noul >= THRESHOLDS.check
+);
+const overPromises =
+  check.answers.promises_beyond_policy.noul >= THRESHOLDS.flag;
+
+const amount = order.charges.at(-1)?.amountUsd ?? 0; // Read by code, never asked of a model
+const amountOk = amount > 0 && amount <= LIMITS.autoRefundUsd;
+
+if (!draftOk || overPromises || !amountOk)
+  return toHuman('review draft', { draft, check });
+
+await refunds.issue({
+  orderId: order.id,
+  amount,
+  idempotencyKey: `refund:${order.id}`,
+});
+return send(draft.text);
+```
+
+Here `systemOne` is a thin wrapper over the documented endpoint, and thresholds and limits are placeholders to be tuned on real data. Every draft check asks directly what it means—so `promises_beyond_policy` returning "yes" is read as a flag in code rather than inverted inside the question, since the Jaggedness page notes that `Noul` questions where "true" means "no" perform worse. Notice also what the code does *not* ask Jev: the refund amount. Code reads the amount straight from the order record. Numbers are already on the jaggedness list—and an amount sitting in your database should always come from the database anyway.
+
+## Where Not to Use It
+
+Generative outputs, multi-step reasoning inside a single question, and numbers/dates/counting are called out explicitly in the docs. The rest are engineering boundaries that follow from the architecture.
+
+| Case | Why It Doesn't Fit |
+| --- | --- |
+| Any generative output | Replies, code, summaries, plans, explanations—the docs are explicit: use a generative model. |
+| Open-ended answer spaces | If you cannot enumerate the options—or they vary per request and code cannot construct them—`Choice` doesn't fit. The extraction pattern works around this by having regex or an LLM propose candidates for Jev to pick from, which works when candidates are easy to generate. |
+| Decisions requiring explicit justification | Jev returns probabilities, not rationales. If regulators, customers, or postmortems need to know *why*, the reason must come from elsewhere—or from the decomposition itself, where atomic questions and weights *are* the explanation. |
+| Multi-step reasoning in one question | By design, split it across multiple questions or requests. If a decision resists decomposition, it is likely a System 2 task for a reasoning model. |
+| Numbers, dates, and counting | Leave these to code. |
+| Untested languages and domains | Accuracy peaks in English. Calibration measured on one distribution does not transfer automatically to another. |
+
+There are also product trade-offs, not just model trade-offs. Jev comes from a young company, is still in early access, and its rate limits can change without notice. It is a hosted black box without fine-tuning, so the weights only improve when new versions ship (though, as the docs note, your data can still shape state and questions, or Jev's outputs can train a downstream classical model). Aliases move—unless you pin a version, an upgrade can shift a calibrated system's behavior. None of this is unusual for a new model API, but all of it belongs in the ledger before putting it on a critical path.
+
+## Why "Replacing LLMs with Jev" Misses the Point
+
+It is tempting to frame Jev as a drop-in replacement for production LLMs. TypeSafe's own docs do not claim that. The coding-agent page explicitly states Jev cannot replace the model behind a coding agent, and the jaggedness page hands generation back to "other models."
+
+What Jev *can* replace is one specific way teams use LLMs: as an expensive, slow, hard-to-parse classifier. A huge share of agent scaffolding looks exactly like that—routers deciding which prompt to run, judges checking whether an answer is grounded, safety checks firing on every message, end-of-loop "is the task done?" checks. Much of that ended up on generative models simply because an LLM was the handiest general-purpose tool around: no training data required, no extra model to deploy. If a decision model handles those jobs faster, cheaper, and with a usable confidence signal, the LLM narrows back to where it genuinely shines: generation and long-chain reasoning.
+
+That points to a clean division of labor:
+
+| Who | Does What |
+| --- | --- |
+| LLM | Proposes, reasons, plans, and writes. Open-ended work belongs here. |
+| Jev | Answers bounded questions: which one, how much, yes or no. Known answer spaces belong here. |
+| Code | Owns control flow, enforces rules, does arithmetic, and executes side effects. |
+| Human | Handles cases flagged as uncertain or high-impact. |
+
+That split is useful, with clear exceptions. Some routing decisions still belong with an LLM because categories are fuzzy and shift constantly. Some belong in plain code because a keyword or database column already settles it—no model needed. Some decisions belong with a human regardless of confidence, because being confidently wrong is too expensive to automate. And Jev's confidence is only as useful as its calibration on *your* data—something you must measure before trusting.
+
+## What This Means for Reliable Agents
+
+Beyond speed and price, Jev carries an argument about where reliability comes from. Agents built entirely around generative models make dozens of small decisions per run using the same model that writes prose. Even with structured outputs, those decisions rarely carry calibrated confidence signals and stay tangled up with everything else the model is doing.
+
+A decision layer pulls those judgments out into the open. Each decision becomes a named question with an explicit answer space, evaluated over purpose-built state, returning a number. Code can threshold that number, log it, and test it against labeled examples. The model didn't magically get smarter—but the agent became far easier to inspect, because there are fewer places where control was handed to a model without anyone explicitly deciding to hand it over.
+
+Whether Jev itself becomes that decision layer depends on questions the docs cannot answer yet: independent benchmarks, behavior under adversarial input, pricing stability, and how well calibration holds up outside TypeSafe's own workflows. The architectural pattern, however, does not depend on Jev. Bounded questions, typed answers, explicit confidence, and code owning the consequences—regardless of which model sits underneath, that is a strong way to build agents.
+
+Written by Akshay Shinde, AI Engineer and Agentic AI Engineer.

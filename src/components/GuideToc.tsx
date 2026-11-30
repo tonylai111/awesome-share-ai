@@ -245,7 +245,7 @@ export function GuideToc({ items, labels, collapseBelow }: Props) {
               >
                 <a
                   href={`#${item.id}`}
-                  title={`跳转到：${item.text}`}
+                  title={item.text}
                   onClick={(e) => {
                     e.preventDefault();
                     go(item.id);

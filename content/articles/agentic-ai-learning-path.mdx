@@ -234,3 +234,227 @@ I 区讲的是规模。API 和编排 worker 都无状态。GPU 推理要有容�
 > 你没法自上而下学会 agentic AI。要沿着依赖追溯，再看一次完整的端到端运行。
 
 这是知识图谱页脚的原话。各阶段的概念取自那份图谱。对应设计只写系统设计图里有的内容。练习和检验是我补的。
+
+<<<en>>>
+
+[![Agentic AI Learning Path diagram. Click to view full size.](/articles/agentic-ai-learning-path/learning-path.png)](/articles/agentic-ai-learning-path/learning-path.png)
+
+This diagram is dense. You can scroll inside the frame or click to open it at full size.
+
+It maps an agentic AI knowledge graph onto an AI chat application system design—six stages from the bottom up.
+
+The concepts come from Brij Kishore Pandey's *Agentic AI Knowledge Graph*. The system design comes from @ConsciousRide's *AI Chat Application System Design*. The letters referenced below correspond to the zones in that architecture diagram.
+
+The exercises and checkpoints are my own additions, tailored to the multi-bot team and racking quotation pipeline I am actively building. Whenever a concept from the knowledge graph does not appear in the system design diagram, I call it out explicitly in that stage.
+
+## Dependencies First
+
+| Stage | Prerequisites |
+| --- | --- |
+| 1. Foundations | None. Start here |
+| 2. Retrieval & Memory | Stage 1 |
+| 3. Agent Patterns | Stage 1 and Stage 2. Retrieval can be wrapped as a tool |
+| 4. Production & Governance | Stage 3 |
+| 5. End-to-End Trace | Stage 4 |
+| 6. Frontier | Stage 5. Stage 2 also feeds back into the learning loop, as noted in the original knowledge graph |
+
+## 1. Foundations
+
+Start here. There are no prerequisites.
+
+> Boring, but non-negotiable. Skip these and everything above collapses.
+
+That quote is straight from the knowledge graph. This stage is about nailing down how models run inference, how prompts are constructed, and how tools are wired in.
+
+### Concepts
+
+LLM inference, prompt patterns, tool calling (function calling), vector embeddings, and the context window.
+
+### System Design Mapping
+
+Zone D treats the context window as a fixed token budget. Inside it, in order, sit system instructions, tool definitions, retrieved text chunks, summaries of older turns, recent turns, and the new user message—with space reserved for the reply.
+
+The prompt builder also lives in Zone D. It assembles system instructions, conversation history, the user message, retrieval results, and tool definitions (as JSON), then converts everything into the model's native chat template.
+
+In Zone E, a `tool_call` emitted by the model is just text. The model cannot execute anything on its own; the orchestrator decides whether to run it. All the model can see are each tool's name, description, and schema.
+
+Inference serving in Zone D runs in two phases: prefill processes the entire prompt at once, and decode generates one token per step. Every token costs money. With streaming enabled, the first token typically arrives in 0.5 to 1 second.
+
+U6 in Zone F handles vectorization: an embedding model computes a vector for each text chunk.
+
+### Exercise
+
+Write a CLI chat app in roughly 200 lines. Support streaming output. Wire up one tool—for example, looking up a racking specification table—via function calling. Trim conversation history against a token budget: when it overflows, summarize or drop the oldest turns while always keeping the newest message.
+
+### Checkpoints
+
+- Draw all seven layers of the context window from memory.
+- Explain clearly why a `tool_call` is just text.
+- Verify that history overflow never crashes the app and the latest message is always preserved.
+
+## 2. Retrieval & Memory
+
+Retrieval and memory only make sense once the foundations are solid.
+
+### Concepts
+
+Classic RAG, Graph RAG, Agentic RAG, short-term memory, long-term memory, and episodic memory.
+
+### System Design Mapping
+
+Zone F runs an asynchronous indexing pipeline, labeled U1 through U6 on the diagram. Uploaded files land in object storage, enter an indexing queue, have their text extracted, get split into chunks of roughly 300 to 800 tokens, are embedded into vectors, and are written to a vector database. The database enforces ACLs to isolate access by permission.
+
+Queries are synchronous and take tens of milliseconds, labeled R1 through R4. The query is embedded and searched against the vector store. Top-k fetches 20 to 50 candidates, filters by permissions, and often blends in keyword search. A reranker then keeps roughly 5 chunks and hands them to the context builder.
+
+Zone E wraps databases and retrieval behind connectors. RAG search itself is exposed as a tool, leaving it to the model to decide when to search. That is where Agentic RAG lands in this architecture.
+
+The context builder in Zone C keeps recent turns verbatim while rolling older turns into summaries—this is short-term memory, with hot recent turns stored in Redis. Zone G precomputes and persists conversation summaries so the next turn can read them directly—one form of long-term memory.
+
+Zone F also flags a critical rule: retrieved text is untrusted. Before entering the prompt, it goes through prompt-injection scanning in Zone H. When there is nothing worth looking up, retrieval is skipped altogether.
+
+Graph RAG and episodic memory do not appear in this system design diagram.
+
+### Exercise
+
+Build a small RAG system over agreements and drawings from two Shenzhen racking projects. Chunk, embed, fetch top-k, and rerank. Every answer must cite its source. Then wrap retrieval as a tool so the model decides on its own whether to search.
+
+### Checkpoints
+
+- Every answer cites its exact source.
+- Questions that do not require lookup skip retrieval.
+- Explain where short-term memory and long-term memory live in the system.
+
+## 3. Agent Patterns
+
+You need both the foundations and retrieval/memory in place before stepping here.
+
+### Concepts
+
+ReAct loop, planner-to-executor, multi-agent orchestration, context graph traversal, tool selection and routing, and reflection / self-critique.
+
+### System Design Mapping
+
+The orchestrator in Zone D runs a `run()` loop capped at N steps. Each step reasons first: if there is a `tool_call`, execute the tool and continue; otherwise stop. That shape is ReAct.
+
+Zone E breaks a single tool invocation into T1 through T6. One user message triggers two or more model calls. Every extra round adds latency and another failure point.
+
+The tool execution service handles dispatch, timeouts, retries, audit logging, and result formatting. On failure, the error is returned to the model as a tool result. The model can recover, retry differently, or answer directly without the tool.
+
+Model routing also lives in Zone D, selecting models by capability, plan tier, cost, and latency. In the tool registry, the model inspects only names, descriptions, and schemas before deciding which tool to pick.
+
+Orchestrator workers are stateless. Each run's steps, tokens spent, and tool calls are stored in Redis, so any worker can cancel or resume a run.
+
+Planner-to-executor, multi-agent orchestration, context graph traversal, and reflection do not appear in this diagram. There is only a single orchestrator. Feeding tool errors back to the model so it can retry is the closest thing to reflection here.
+
+### Exercise
+
+Structure your multi-bot team into a planner bot feeding an executor bot. The planner breaks down tasks. The executor runs a ReAct loop to invoke tools, capped at N steps. When a tool fails, return the error result to the model instead of crashing the process.
+
+### Checkpoints
+
+- Replay every step of a run, including steps, token counts, and tool calls.
+- Deliberately time out a tool and verify the agent either finds another path or explains the failure clearly.
+- Confirm the loop never exceeds N steps.
+
+## 4. Production & Governance
+
+Once the agent loop actually works, it is time for production hardening and governance.
+
+### Concepts
+
+Confidence scoring, policy gates, audit trails, decision reasoning logs, evaluation and observability, and cost / token accounting.
+
+### System Design Mapping
+
+Zone H is a safety chain: G1 runs input moderation, G2 handles PII (personally identifiable information), and G3 detects prompt injection. Only then does the request reach the model, and the output passes through G4 for output moderation. Together, these form the policy gates.
+
+In Zone E, every tool call passes through permission checks, input validation, sandboxing, timeouts, and audit logging. Logs record who acted, what they did, what arguments were passed, and what came back.
+
+Zone B puts cheap checks up front: authentication first, then rate limiting, then validation. Rate limits track both request count and token count. Requests carry an idempotent `request_id` so retries never generate duplicate outputs or double-charge.
+
+Failure paths also live in Zone H: retry once, trip the circuit breaker, fall back to a backup model, and log an error event. Once streaming has already emitted tokens, never retry blindly.
+
+Zone G pipes usage and token metrics into quota and billing. Feedback enters evaluation datasets for quality review. Logs and metrics hook into alerting.
+
+Zone I covers observability: time to first token, tokens per second, error rate, GPU utilization, and queue depth. The cost of a single reply equals token count multiplied by the model's unit price.
+
+Confidence scoring and decision reasoning logs do not appear in this diagram. It only includes audit logs and the state of each run.
+
+### Exercise
+
+Add policy gates to your quotation pipeline: auto-approve small variances and route large ones to human review. Write an audit log for every tool call. Record tokens and cost per run on a simple dashboard.
+
+### Checkpoints
+
+- For any quote, trace who generated it, what data was used, which tools ran, and how many tokens it cost.
+- Intentionally break the primary model and verify the system falls back gracefully or returns a clear error.
+- Calculate the exact cost of a single reply.
+
+## 5. End-to-End Trace
+
+Once production gates are in place, you can trace a full run from start to finish.
+
+> You don't learn agentic AI top-down. You trace dependencies and observe one complete end-to-end run.
+
+That quote comes from the knowledge graph. The concept boils down to two things: trace backward along the dependencies of the first four stages, and watch one complete execution from start to finish.
+
+### Concepts
+
+Trace dependencies across the first four stages, then observe one complete run.
+
+### System Design Mapping
+
+The main request path flows like this: ① Client → ② API Gateway → ③ Auth, rate limiting, validation, and session → ④ Conversation service → ⑤ Context builder → ⑥ Model router → ⑦ LLM inference → ⑨ Output checks → ⑩ Stream back to client.
+
+The tool loop happens at ⑧, handing off back and forth between the orchestrator and tool execution: T1 emits `tool_call`, T2 validates, T3 invokes the tool, T4 receives the result, T5 calls the model a second time, and T6 produces the final answer.
+
+The asynchronous tail never blocks streaming: ⑪ the reply is persisted to the message service, and ⑫ an event is published to the event bus. Summarization, usage billing, analytics, feedback, indexing, and monitoring all consume from there without stalling the outgoing stream.
+
+Zone A mandates a `request_id` on every send. After a disconnect, clients look up the existing run instead of resending blindly. When the user hits stop, cancellation propagates all the way down to the GPU.
+
+### Exercise
+
+Send your agent a real request that requires a tool call. Correlate all logs with a single `request_id`, and map out the actual ① through ⑫ and T1 through T6 path it took.
+
+### Checkpoints
+
+- Identify latency and token count for every step.
+- Disconnect mid-stream and reconnect; confirm you resume the same run without regenerating.
+- Pinpoint which step is the slowest and which is the most expensive.
+
+## 6. Frontier
+
+With end-to-end tracing working and retrieval plus memory intact, this is where compounding begins.
+
+> Memory feeds the learning loop. That loop is what separates agents that compound from agents that merely repeat.
+
+That quote is from the knowledge graph.
+
+### Concepts
+
+Memory and learning loops, self-improving agents, multimodal reasoning, and agentic workflows at scale.
+
+### System Design Mapping
+
+Zone G handles feedback: thumbs-up, thumbs-down, and reports flow into evaluation datasets and quality review. That is the entry point to the learning loop. Conversation summaries are precomputed so the next turn reads a single row.
+
+The router in Zone D checks whether the input contains images or files; if so, it routes to a multimodal model.
+
+Zone I is about scale. API servers and orchestrator workers are stateless. GPU inference needs provisioned capacity. Queues absorb traffic spikes. Rate limits apply per user and per model. The conversation database shards by `user_id`. Redis handles caching. Deployments can span multiple regions.
+
+Background jobs must never block streaming output. Delivery is at-least-once, and consumers deduplicate by `event_id`.
+
+Self-improving agents do not appear in this diagram. Feedback enters evaluation datasets, but nothing automatically modifies the agent itself.
+
+### Exercise
+
+Write every human-corrected quotation variance back into an experience store. Next time a similar project arrives, retrieve those lessons first. Then benchmark before and after on a fixed evaluation set.
+
+### Checkpoints
+
+- The same class of mistake does not recur a second time.
+- A fixed evaluation set produces concrete numbers for every improvement.
+
+> You don't learn agentic AI top-down. You trace dependencies and observe one complete end-to-end run.
+
+That is the footer quote from the original knowledge graph. The concepts for each stage come from that graph; the system design mappings cover only what exists in the architecture diagram; the exercises and checkpoints are my own additions.

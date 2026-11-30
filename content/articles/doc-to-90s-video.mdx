@@ -339,3 +339,332 @@ env -u NODE_OPTIONS \
 
 *（本文流程基于 BoomEarth 加 hyperframes 实测，配置为 Mac M4 Pro，48GB 内存）*
 
+<<<en>>>
+
+Yesterday I tossed a Feishu doc link at an AI with a single sentence: turn this document into a 90-second video.
+
+A little over an hour later, a file landed on my drive. 1920×1080, exactly 90.000 seconds, 14 scenes, complete with voiceover and subtitles.
+
+Once the video finished rendering, I closed it and never watched it a second time. The 9-step pipeline behind it—and the 11 pitfalls I hit along the way—are what this post is actually about.
+
+First, here is what the opening shot looks like. The keyword tag sits in the top-left, the segment counter in the top-right, and the subtitle centered at the bottom, each in its own clean zone.
+
+![Opening frame of the finished video showing the three-layer layout: keyword tag, segment counter, and bottom subtitle](/articles/doc-to-90s-video/first-frame.jpg)
+
+I mention this because on my very first run, the output looked nothing like this. The voiceover sounded like three different speakers, the subtitles drifted out of sync with the visuals, and the total runtime was 78 seconds instead of 90.
+
+Let's break the whole process down.
+
+---
+
+## 1. The Big Picture
+
+At its core, this pipeline boils down to one sentence: turn text into a timeline, then hang visuals onto that timeline.
+
+```text
+Doc → Spoken Script → [Gate 1: Script Lint] → Pick Voice → Single-Pass TTS
+  → Silence-Snap Alignment → Generate Scene Images → [Gate 2: Visual Review]
+  → Write HTML → Render → [Gate 3: Final QA] → Deliver
+```
+
+It looks simple on paper. Every headache lives in the details.
+
+![AI narrated video pipeline with four swimlanes and three quality gates](/articles/doc-to-90s-video/workflow.png)
+
+This diagram wasn't drawn from thin air. Below is an earlier 60-second end-to-end delivery record: 10 voiceover segments, 6 hand-drawn illustrations, and 7 spot-check frames, all locked tightly inside 60 seconds.
+
+![Measured delivery spec for an earlier 60-second video, including timeline and spot-check frames](/articles/doc-to-90s-video/60s-spec.png)
+
+---
+
+## 2. The 9-Step Breakdown
+
+### Step 1: Turn the Doc into a Spoken Script (Rewrite, Don't Summarize)
+
+This is the easiest step to skip—and the worst one to skip.
+
+Most people paste the raw doc into an AI and ask for a voiceover script. What comes back is a readable summary: stiff written prose, long sentences, and no hook.
+
+This time, I locked the structure up front.
+
+| Phase | Segments | Purpose |
+| --- | --- | --- |
+| Hook | 01 | Create contrast—knowing how to call an API is no longer worth much |
+| Problem | 02-03 | Name the viewer's real pain point |
+| Method | 04-13 | Walk through 5 groups: core / cost / plugins / runtime / collaboration |
+| Next Step | 14 | Give one concrete action they can take today |
+
+14 segments, around 40 Chinese characters each, paired with one keyword per segment. That keyword later doubles as both the on-screen tag and a retrieval anchor.
+
+The bar for this step is simple: read it aloud. If it doesn't sound like a human talking, rewrite it. Don't move on.
+
+---
+
+### Step 2: Lint the Script (Run a Script, Don't Eyeball It)
+
+I wrote `script_lint.py` and made it mandatory before any voiceover runs. It checks 6 things.
+
+| Check | Why It Matters |
+| --- | --- |
+| Structural completeness | Confirms every segment has a keyword for the on-screen tag |
+| Four-part arc | Checks for an opening hook and a closing call to action |
+| Duration estimate | Tells you exactly how many characters to cut if it runs long |
+| Written-prose detector | Flags stiff transitions like "firstly / secondly / in summary" that sound unnatural aloud |
+| Sentence length | Sentences over 30 characters leave the narrator gasping for air |
+| Numbers and English terms | Pulls them out for manual pronunciation checks |
+
+This step proved its worth in practice. On one script I eyeballed 62 seconds; the linter counted 406 characters and clocked 67.7 seconds—7.7 seconds over budget.
+
+Eyeballing doesn't work. Always run the linter.
+
+---
+
+### Step 3: Pick a Voice (Audition Samples, Don't Pick Blind)
+
+For TTS, I went with `edge-tts`, Microsoft's neural TTS engine. For a warm, pleasant Chinese female voice, Xiaoxiao (`zh-CN-XiaoxiaoNeural`) is my go-to.
+
+Even so, never lock a voice blind. I synthesize two or three short candidate samples first and pick by ear before proceeding.
+
+Choosing `edge-tts` wasn't a whim. Earlier, I pulled real GitHub numbers on the leading local TTS options—stars, update cadence, and licenses. IndexTTS and Fish Speech are strong, but they require local deployment and model weights. This 90-second piece prioritized fast iteration, so I used `edge-tts`'s online endpoint to get the pipeline working first.
+
+![Comparison of mainstream local TTS options with GitHub stars, update dates, and licenses](/articles/doc-to-90s-video/tts-options.png)
+
+Once the voice is chosen, it defines the entire video. Changing it later means redoing everything from scratch.
+
+---
+
+### Step 4: Single-Pass Synthesis (The Key Decision)
+
+Concatenate all 14 segments into one continuous block of text and send it to TTS once.
+
+Why not synthesize segment by segment? Because every independent TTS call introduces subtle timbre and prosody drift. Stitch 14 separate clips together and viewers immediately hear the voice "changing speakers," even if each clip sounds fine on its own.
+
+One pass, one continuous take.
+
+There is one counterintuitive catch: you cannot know the exact total duration in advance.
+
+`edge-tts` speaks Chinese at roughly 4.8 characters per second—not the 6 characters per second many people assume. On top of that, punctuation and English words throw character-count estimates completely off.
+
+The right fix is two-pass calibration:
+
+```text
+1. Synthesize once with an arbitrary rate (e.g., +50%) and measure actual duration T
+2. Back-calculate the target rate: rate = (T × (1 + old_rate) / T0 − 1) × 100%
+3. Synthesize a second time with the new rate
+```
+
+On this run, my first pass at `+50%` came out to 78.6 seconds. Back-calculating gave `+31%`. The second pass landed at 90.000 seconds—zero error.
+
+How long does the voiceover step actually take? `edge-tts` synthesizes far faster than real time: a 90-second audio track takes just a dozen seconds including network latency. What actually takes time is the two-pass calibration—synthesize, measure, back-calculate, synthesize again—roughly 1 minute total. Add auditioning voice samples, and the whole voiceover stage wraps in 5 minutes: under 1 minute of machine time, the rest spent listening and confirming.
+
+---
+
+### Step 5: Silence-Snap Alignment (Pinning Text to the Timeline)
+
+The audio is one continuous file, but subtitles need to appear segment by segment. How do you know the exact second Segment 7 starts?
+
+Three steps:
+
+1. Run `ffmpeg silencedetect` to locate every genuine inter-sentence silence.
+2. Estimate rough boundaries from character counts plus punctuation weights (~0.149 seconds per character).
+3. Within a plus-or-minus 1.2-second window around each rough boundary, snap to the midpoint of the nearest sentence-ending silence.
+
+I ran into this problem on my very first 30-second test video. My feedback then was that voice consistency was weak and visuals didn't match the narration. WorkBuddy's reply nailed the architecture: synthesize in a single pass for consistent timbre, then use silence detection to align against real sentence boundaries.
+
+![Feedback from the first 30-second test video and the silence-alignment solution](/articles/doc-to-90s-video/silence-align.png)
+
+There is a subtle trap here.
+
+Initially, my strategy picked the *longest* silence inside the window. Sounds safer, right? Wrong—it pulls boundaries toward distant long pauses and squashes adjacent segments out of shape. In one test, a segment got squeezed down to 3.64 seconds.
+
+You have to switch to distance-first: snap to the *nearest* silence.
+
+Acceptance criteria: every segment drifts by no more than 0.8 seconds, segment lengths stay balanced, and the timeline is continuous with zero overlaps.
+
+---
+
+### Step 6: Generate Scene Images (One Image per Segment)
+
+14 segments, 14 images, each generated around that segment's keyword.
+
+I used 1536×914—roughly a 5:3 aspect ratio—and uniformly cropped off the bottom watermark after generation.
+
+One lesson learned: vary the compositional principle on every single image. Otherwise 14 frames in a row start feeling repetitive, and viewers spot the template immediately.
+
+Here are two actual frames from this video. Segment 4 explains one Runtime with four entry points, using a radial composition—one core block branching out to terminal, IDE, desktop, and cloud.
+
+![Segment 04 scene illustration using a radial composition with a central core branching to four entry points](/articles/doc-to-90s-video/scene-04-runtime.png)
+
+Segment 14 closes on the "why," using generous negative space—a lone figure facing a mountain of source code with a giant question mark overhead.
+
+![Segment 14 scene illustration using negative-space composition with a giant question mark and a mountain of source code](/articles/doc-to-90s-video/scene-14-whitespace.png)
+
+Same hand-drawn style, same warm beige backdrop, completely different compositions. That is what one-image-per-segment should look like.
+
+---
+
+### Step 7: Human Review Gate (The Most Important Step in the Pipeline)
+
+This is the single most important design decision in the entire workflow.
+
+Image generation is the most expensive and failure-prone stage. AI misspells text, mangles proportions, or misses the point of the narration—while a full render takes 30+ seconds.
+
+Sending unreviewed images straight to render is pure gambling.
+
+So the pipeline enforces a hard rule: once scene images are generated, they must be presented to a human and explicitly approved before rendering is allowed to start.
+
+This gate didn't exist at first. The original workflow had 8 steps and jumped straight from image generation to rendering. After one run went sideways, I insisted on inserting a review gate, turning it into the current 9-step flow.
+
+![Change log expanding the pipeline from 8 steps to 9 by adding a manual scene-image review gate](/articles/doc-to-90s-video/gate-add-record.png)
+
+During review, I don't ask "does this look nice?" I list each segment's narration and keyword alongside its image for a line-by-line check. Reply "redo #X" and only that one image gets regenerated; the other 13 stay untouched.
+
+![Checklist for reviewing 10 scene images, checking overall tone and flagging individual frames for regeneration](/articles/doc-to-90s-video/scene-checklist.png)
+
+This gate saves endless rework—far more than a few seconds.
+
+---
+
+### Step 8: Write the HTML
+
+For compositing, I use `hyperframes`. Under the hood, it's an HTML page describing what each frame looks like, rendered frame by frame into a video.
+
+Three layers sit on top of the scene image:
+
+- Keyword tag in the top-left (must stay at the top)
+- Segment counter in the top-right
+- Subtitle pill centered at the bottom
+
+One iron layout rule: tags and counters own the top corners; subtitles own the bottom.
+
+Early on, I placed the keyword tag 210 pixels from the bottom. Whenever a long subtitle pill expanded left, it ran straight over the tag—text colliding with text, a complete mess.
+
+Moving the tags to the top corners put over 1280px between them and the subtitles, eliminating collisions completely. The opening frame at the top of this post shows the result: the "Why learn open-source Agents" tag at top-left, `01 / 14` at top-right, and the centered subtitle pill at the bottom.
+
+---
+
+### Step 9: Render and Automated QA
+
+The render command looks like this:
+
+```bash
+env -u NODE_OPTIONS \
+  hyperframes render . -o renders/open-agent-90s-v1.mp4 \
+  --fps 30 --quality standard --workers 1
+```
+
+Don't drop those environment fixes. `env -u NODE_OPTIONS` strips flags injected by the toolchain, and you also need to prepend the user directory containing `ffmpeg` to `PATH` or it will fail with `not found`.
+
+After rendering, automated QA checks 6 items: 1920×1080 resolution, ~30fps frame rate, H.264 codec, duration greater than 0, audio/video duration delta under 1 second, plus 5 automatically extracted spot-check frames (start, 25%, 50%, 75%, end) for a quick human glance.
+
+Here is the project directory and player preview from the 30-second test run: `index.html`, `media`, `scenes`, `qc` spot-check frames, and scripts all side by side so the relationship between artifacts is clear at a glance.
+
+![Project directory structure and player preview from the 30-second test video](/articles/doc-to-90s-video/project-preview.png)
+
+---
+
+## 3. The 11 Pitfalls (The Most Valuable Part)
+
+| # | Pitfall | Correct Approach |
+| --- | --- | --- |
+| 1 | Synthesizing voiceover segment by segment | Synthesize in one pass, or timbre drifts |
+| 2 | Eyeballing duration | Calculate by script—character counts misread English and punctuation |
+| 3 | Trying to nail speech rate in one shot | Always run two-pass calibration and back-calculate rate |
+| 4 | Picking the longest silence when snapping | Pick the nearest silence, or adjacent segments get squashed |
+| 5 | Placing keyword tags near the bottom | Keep them at the top so they never collide with subtitles |
+| 6 | Rendering immediately after image generation | Always pass through a human review gate first |
+| 7 | Using the same composition for all 14 images | Switch compositional principles across frames |
+| 8 | Missing environment variables during render | Use `env -u NODE_OPTIONS` and add `ffmpeg` to `PATH` |
+| 9 | Assuming a `failed` render message means it died | Check whether the output file exists and passes `ffprobe` first |
+| 10 | Naming your script `edge_tts.py` | Shadows the library—name it `tts_edge.py` instead |
+| 11 | Hardcoding a proxy port | Ports drift; probe a candidate list automatically |
+
+Pitfall #9 deserves a special callout. The first time the shell printed `failed`, I nearly kicked off a full re-render—only to discover the file was already sitting there, 16.3MB, with the exact right duration.
+
+An error message is not the same as failure. Always verify the artifact first.
+
+---
+
+## 4. The Math: Time and Money
+
+### How Much Time It Takes
+
+| Stage | Time | Skippable? |
+| --- | --- | --- |
+| Doc to spoken script | 15 min | No—this is the core |
+| Script linting & revision | 5 min | No |
+| Voice selection & calibration | 5 min | Under 1 min for `edge-tts`; the rest is listening and confirming |
+| Generating 14 scene images | 20 min | Parallelizable; no need to babysit |
+| Human visual review | 5 min | Absolutely not |
+| HTML & rendering | 5 min | Fixed |
+| QA & delivery | 5 min | Fixed |
+| Total | ~60 min | 20 min is waiting on images—you can step away |
+
+To be completely honest, 60 minutes was my *fourth* video.
+
+The first video took 4 full re-runs—v1 had voice drift, v2 had misaligned subtitles, v3 missed the target duration—plus building the pipeline itself: two evenings, roughly 6 to 8 hours.
+
+Once you're dialed in, the scripts and templates are ready to go. Swap in a new script and images, and a single video drops to 30–40 minutes.
+
+The real barrier to entry isn't the 60-minute run; it's those upfront 6 to 8 hours of hitting every pitfall. That cost is one-time—from video two onward, you never pay it again.
+
+### How Much This Video Cost
+
+| Item | Cost | Notes |
+| --- | --- | --- |
+| Voiceover (`edge-tts`) | ¥0 | Microsoft Edge online TTS endpoint; free for personal use (check terms for commercial use) |
+| Rendering (`hyperframes` + `ffmpeg`) | ¥0 | Fully open source, run locally on an M4 Pro; electricity negligible |
+| Utility scripts (4 Python scripts) | ¥0 | Written in-house |
+| Source doc & assets | ¥0 | Feishu document |
+| 14 scene images | ¥0–7 | Used built-in platform credits, so ¥0 out of pocket. Estimated at ¥0.1–0.5 per image using public Chinese text-to-image API rates—verify against your own provider |
+| Total | ¥0–7 | Effectively ¥0 when covered by image credits |
+
+### Side-by-Side Comparison
+
+| Approach | Cost per Video | Turnaround | Trade-off |
+| --- | --- | --- | --- |
+| This pipeline | ¥0–7 | 60 min | 6–8 hours upfront setup |
+| Outsourced editing | ¥300–1,000 | 1–3 days | Communication overhead and revision loops |
+| Video SaaS subscription | Tens to hundreds of RMB/month | 30 min | Templated look, easy to look generic |
+| Manual editing in CapCut (Jianying) | ¥0 software | 2–4 hours per video | Learning curve plus manual work every single time |
+
+The conclusion is straightforward.
+
+If you only need one video, don't build this—outsource it or edit it in CapCut.
+
+If you plan to make 10 videos in a row, by video three the marginal cost drops close to zero, and every video after that pays dividends.
+
+The real cost was never money. It was those two evenings re-running v1 through v4 on the first video. Those four rewrites were the true price tag of this pipeline—and since I already paid it, you don't have to.
+
+The bottleneck isn't compute either. It's the first 15 minutes writing the script. No matter how sharp the visuals look, if the opening doesn't hook the viewer, none of it matters.
+
+---
+
+## 5. Three Takeaways Worth Keeping
+
+If you only remember three sentences from this post, make them these:
+
+First, nail the spoken script before touching video. 90% of video problems start in the script, not the render. A weak script wastes everything downstream.
+
+Second, put quality gates in front of expensive steps. Generating images, synthesizing full voiceovers, and rendering full video are all costly. Pausing to inspect after each one is ten times cheaper than redoing the whole run.
+
+Third, verify artifacts before trusting errors. In automated pipelines, an error log and an actual failure are two different things. I wasted at least two full re-runs on jobs that had already succeeded.
+
+---
+
+## 6. One Last Honest Note
+
+It took four videos for this pipeline to run smoothly.
+
+Video one (60 seconds) sounded like three different speakers. Video two taught me single-pass synthesis. Video three added the human review gate. Video four landed at 90.000 seconds on the first try.
+
+There is no magic prompt here—just stepping into every pitfall once and encoding the fix into a script.
+
+If you want to build your own version, my advice is simple: don't chase full automation on day one. Make 10 episodes on the same topic by hand first, hit every real edge case, and only then lock the workflow into scripts.
+
+Do it in the reverse order and you'll end up with a gorgeous pipeline that never actually runs.
+
+---
+
+*(Workflow tested with BoomEarth + hyperframes on a Mac M4 Pro with 48GB RAM.)*
+
