@@ -1,0 +1,437 @@
+---
+title:
+  zh: "大模型 API 的“交通管制”：从 4 场顶级宕机事故，看懂 LLM 限流与过载保护全架构"
+  en: "Traffic Control for LLM APIs: Understanding Rate Limiting & Overload Protection Through 4 Real-World Outages"
+description:
+  zh: "用“自动售货机 vs 20张桌子的网红现炒餐厅”讲透 LLM 限流本质，拆解 Kimi、DeepSeek、OpenAI、Claude 四大真实事故与“四层主干 + 旁路闭环”完整架构。"
+  en: "Why LLM rate limiting is 10x harder than traditional web APIs: lessons from Kimi, DeepSeek, OpenAI, and Claude outages, distilled into a complete 4-layer architecture."
+date: "2026-12-07"
+tags: [llm, rate-limiting, architecture, ai-infra, system-design]
+category: ai
+readingMinutes: 10
+---
+
+<<<zh>>>
+> 如果你用过 Kimi、DeepSeek、ChatGPT 或 Claude，大概率见过“服务器繁忙”“引擎过载”或者 `429 Too Many Requests`。
+> 很多人会好奇：传统网站的限流不就是数“一分钟最多请求几次”吗？为什么连全球最顶尖的大模型团队，都频频在流量洪峰面前被迫限流、暂停充值甚至全线宕机？
+
+**读完这篇文章，你能直接带走 4 样东西：**
+- **看懂背后的真相**：彻底分清 `RPM`、`TPM`、并发槽位与上下文窗口的关系，再遇到 `429`、`503`、`529` 或流式中途断连，一眼就能判断瓶颈到底卡在自家还是上游。
+- **拿到一套完整架构蓝图**：把市面上零散的限流概念收拢成“四层主干 + 旁路闭环”的全局模型，自己搭 AI 网关、选型模型路由或评估云厂商方案时直接照着查漏补缺。
+- **避开 5 个最烧钱的线上大坑**：包括首包返回就释放并发、客户端超时盲目重试导致双倍扣费、多预算扣减失败不回滚造成额度泄漏、用户关页面后 GPU 还在空转，以及旁路监控反噬主干。
+- **记住 5 条能迁移到任何系统的底层原则**：不只是大模型，任何高并发、长耗时、成本事前未知的分布式系统，底层防雪崩的逻辑都一脉相承。
+
+答案，就藏在下面这 4 个大家亲历过的真实“名场面”里。
+
+---
+
+## 一、先看 4 个真实“名场面”：顶级大模型为什么也会被流量打穿？
+
+### 1. Kimi（月之暗面）：长上下文高过载与官方论文里的“早期拒绝策略”
+2024 年 3 月 Kimi 推出超长上下文能力后流量远超预期，引发多轮紧急扩容。更硬核的一手复盘来自月之暗面工程团队随后亲自发表的推理架构论文 **[《Mooncake: A KVCache-centric Disaggregated Architecture for LLM Serving》（arXiv:2407.00079）](https://arxiv.org/abs/2407.00079)**。论文摘要里直接点破了长上下文大模型的真实困境：
+
+> *“Unlike traditional studies that assume all requests will be processed, Mooncake faces challenges due to highly overloaded scenarios. To mitigate these, we developed a prediction-based early rejection policy.”*
+> （与传统研究假设所有请求都会被处理不同，Kimi 在真实业务中面临高度过载场景；为此我们专门设计了**基于预测的早期拒绝策略**，最终在真实负载下让 Kimi 多承接了 75% 的请求。）
+
+> **留个问题**：为什么传统系统敢假设“所有请求都能排队处理完”，而面对长上下文大模型，月之暗面却不得不在入口处做“早期拒绝”？
+
+![月之暗面官方 Mooncake 架构论文截图（arXiv:2407.00079）：明确披露 Kimi 面临高度过载场景并采用基于预测的早期拒绝策略](/articles/llm-rate-limiting-architecture/evidence_kimi_mooncake_arxiv.png)
+
+### 2. DeepSeek（2025 年 2 月）：“服务器资源紧张”与暂停 API 充值
+春节前后 DeepSeek 全球出圈，用户高频看到“服务器繁忙，请稍后再试”（对应 HTTP `503` 过载保护）。2025 年 2 月上旬，DeepSeek 开放平台直接挂出橙色公告：**“当前服务器资源紧张，为避免对您造成业务影响，我们已暂停 API 服务充值。存量充值金额可继续调用，敬请谅解！”**，并随后推出**峰谷定价**引导批量任务错峰到夜间运行（来源：[观察者网 / 凤凰网报道](https://news.ifeng.com/c/8gluPDIeX7c)）。
+
+> **留个问题**：为什么高峰期宁可暂停新充值、直接返回 `503` 拒单，也不把大家全放进队列里慢慢等？
+
+![观察者网/凤凰网报道截图：DeepSeek 开放平台发布“当前服务器资源紧张，暂停 API 服务充值”官方公告](/articles/llm-rate-limiting-architecture/evidence_deepseek_news.png)
+
+### 3. OpenAI（2024 年 12 月与 2025 年 3 月）：从“GPU 融化”到“监控反噬主干”
+- **名场面 A（2025 年 3 月“吉卜力画风”刷屏）**：GPT-4o 原生生图功能引爆全网晒图，CEO Sam Altman 亲自发帖称 *“our GPUs are melting（我们的 GPU 快融化了）”*，紧急对免费用户加上临时速率限制。
+- **名场面 B（2024 年 12 月 11 日全球宕机 4 小时）**：根据 [OpenAI 官方故障复盘报告（Status Post-mortem）](https://status.openai.com/incidents/ctrsv3lwd797)，这次导致 ChatGPT、API 和 Sora 全部不可用的事故，起因竟是**上线了一套新的监控遥测服务（Telemetry）**，把全球集群的 Kubernetes 控制面打崩了。
+
+> **留个问题**：为什么一个用来“看数据”的监控系统，竟能反过来把全球核心推理服务拖垮整整 4 小时？
+
+![OpenAI 官方 2024 年 12 月 11 日故障复盘正文截图：明确指出新遥测服务打崩 Kubernetes 控制面](/articles/llm-rate-limiting-architecture/evidence_openai_postmortem.png)
+
+### 4. Anthropic Claude：高频过载记录、`429` vs `529` 与“流式 `200 OK` 暗雷”
+打开 [Claude 官方状态页（status.claude.com）](https://status.claude.com/)，可以看到 Claude API 在 90 天内多次出现黄色降级与红色故障波峰。在 [Claude 官方错误规范](https://platform.claude.com/docs/en/api/errors) 中，Anthropic 专门把报错拆成 `429 rate_limit_error`（你自家账号额度用光了）和 `529 overloaded_error`（平台全局流量过高），并特别警告：在 **SSE 流式模式**下，HTTP 连接建立时已经返回了 `200 OK`，过载错误会藏在流中间的数据帧里。
+
+> **留个问题**：为什么明明已经收到 `200 OK`、文字也开始往外蹦了，回答到一半还会突然失败？
+
+![Claude 官方状态页截图：Claude API 90 天真实可用性与多次黄/红故障降级记录](/articles/llm-rate-limiting-architecture/evidence_anthropic_status.png)
+
+---
+
+## 二、揭开底层本质：为什么大模型限流比传统网站难十倍？
+
+带着上面 4 个问题往下看，一切就会豁然开朗。
+
+**给传统网站做限流，像在管一台“自动售货机”；而给大模型（LLM）做限流，像在管一家“只有 20 张桌子的网红现炒餐厅”。**
+
+- **自动售货机（查天气、查快递等传统 API）**：人人投币、1 秒掉出一瓶水，每次调用的开销几乎一致，只要数清“一分钟卖几瓶”，系统就不会崩。
+- **网红现炒餐厅（大模型推理）**：完全遵循另一套物理规律。整套复杂的限流系统，本质上都是被下面 **3 个绕不开的物理约束** 逼出来的：
+  1. **成本事前未知**：客人坐下时，有人只点一碗蛋炒饭（聊 10 个字），有人点满汉全席（写 5,000 字长文或生成高清图），甚至连厨师在炒完之前，都不知道最终会端出多少盘菜。
+  2. **耗时极长且持续占资源**：一道菜要炒十几秒到一分钟，期间是一口一口往上端（流式输出），客人吃完结账前，桌子（GPU 显存 / KV Cache）一直被占着，没法翻台。
+  3. **瓶颈多维且多方共享**：餐厅同时受限于“门口放人速度、后厨总炒菜量、店内桌子数”，而且不仅自家有上限，合作的上游供应商也有自己的上限。
+
+要看懂这套系统，最清晰的方式是把它拆成**同一台机器的三个切面**：
+- **总装架构**：请求怎么流、实时拦截和后台计费/监控怎么解耦；
+- **收银记账机**：怎么在事前不知长度的情况下算账、防超卖；
+- **防爆阀与调度台**：高峰挤爆、上游断货或用户跑单时怎么保命。
+
+---
+
+## 三、全局骨架：把 27 个模块收拢成一台“四层机器”
+
+把整套系统的 27 个核心模块按职责归位，它其实只有 **4 层主干 + 1 条旁路监控闭环**：
+
+![LLM 限流系统 — 四层全局架构（中文手绘版）](/articles/llm-rate-limiting-architecture/diagram_0_4layer_zh_handdrawn.png)
+
+先记住这四层各自的使命，后面看任何细节都不会迷路：
+
+| 架构层 | 餐厅类比 | 核心使命 | 一旦做错会出什么事故？ |
+| :--- | :--- | :--- | :--- |
+| **1. 入口鉴权与估算层** | 前台核验会员卡 + 估算这桌大概吃多少 | 服务端反查真实身份，算出输入 Token 与输出上限 | 轻信客户端字段会被刷爆接口；漏算历史对话或检索资料会严重低估成本 |
+| **2. 配额与准入层** | 收银台同时查限流、查余桌、刷预授权押金 | 实时拦截，原子预扣多本账，任一失败全额回滚 | 不做原子操作会超卖；扣到一半失败不回滚会导致额度凭空蒸发 |
+| **3. 调度路由与容错层** | 领位发号 + 分配给不同厨房 + 断货时换备选 | 有界公平排队、过载主动弃载、上游限流时合规降级与错峰重试 | 无限排队会拖死内存和延迟；盲目重试会引发重试风暴和双倍扣费 |
+| **4. 流式执行与结算层** | 服务员全程盯桌 + 跑单喊停火 + 吃完退押金 | 流式期间死守并发槽位，断连立刻喊停上游，结束后多退少补并异步记账 | 首包返回就释放槽位会撑爆 GPU；不向上游发取消信号会白烧算力 |
+
+---
+
+## 四、顺着四层往深拆：每一层如何接住开篇的 4 类事故？
+
+### 第一层：入口鉴权与估算（认清人，估出价）
+
+![LLM 限流架构 — 系统全景图（中文手绘版 1/3）](/articles/llm-rate-limiting-architecture/diagram_1_zh_handdrawn.png)
+
+请求从客户端（App、SDK 或 Agent，**R1**）发出后，先经过 **API 网关（R2）** 完成加密连接（TLS）、分配唯一 `request_id` 和基础参数校验，再进入两个关键动作：
+
+1. **身份解析（R3）：绝不听客人自报家门**
+   - 服务端通过校验 API Key，自己查出真实的 `org_id`（组织）、`project_id`（项目）、`principal`（调用主体）、`model` 和 `endpoint`。
+   - **安全铁律**：永远不要相信客户端自己在请求参数里填的身份或配额字段。
+2. **格式规整与估算输入（R4）**
+   - 很多人以为“输入 Token”就等于用户打出来的那句话。其实不是，它还包括**系统提示词（System）、开发者指令、历史聊天记录、RAG 检索回来的参考资料、工具调用返回结果**；而“输出 Token”也包括模型生成的正文和工具调用参数。
+   - **回应开篇 Kimi 论文**：**上下文窗口（Context Window）≠ 限流额度（Rate Limit）**。超长文档塞得进模型窗口，就像盘子装得下这桌菜，但并不代表后厨一分钟内炒得过来——海量长文本同时涌入，瞬间就会把 TPM 吞吐与显存打穿，这正是月之暗面不得不在 Mooncake 里引入“基于预测的早期拒绝”的根本原因。
+
+---
+
+### 第二层：配额与准入（核心记账台：三把尺子 + 先预扣后对账）
+
+![LLM Token 与配额管理（中文手绘版 2/3）](/articles/llm-rate-limiting-architecture/diagram_2_zh_handdrawn.png)
+
+认清人、估出价之后，请求进入最核心的**热路径拦截区（R5–R6）**。策略引擎会找出所有生效的层级规则（`全局 → 组织 → 项目 → API Key → 用户 → 模型 → 接口`），**所有强制层级必须全部通过**，少一个都不行。
+
+这一层有 **4 个最精妙的设计**：
+
+#### 1. 三把互不替代的尺子：`RPM ≠ TPM ≠ Concurrency`
+- **RPM（每分钟请求数）**：像门口迎宾每分钟最多放几波人。哪怕你只问 10 个字，和问 10,000 个字一样，都算 1 次。它保护的是网关与鉴权链路。
+- **TPM（每分钟 Token 数）**：像后厨每分钟最多能炒多少斤菜（输入 + 输出总吞吐）。它保护的是算力吞吐与商业配额。
+- **Concurrency（并发数）**：像店里总共只有 20 张桌子。只要模型还在生成，桌子就一直占着。它保护的是最昂贵的 GPU 显存（正是 OpenAI 生图“GPU 融化”和 DeepSeek 长对话 KV Cache 告急时最先见底的资源）。
+
+#### 2. 事前不知花多少？像住酒店一样“先预授权，再退多扣的”
+如果等模型全部写完再扣额度，高并发下 1 秒钟就能把配额打穿。所以平台采用**两阶段记账**：
+- **推理前预扣（Reserve，Q3）**：估算输入（如 2,000 tokens）+ 请求里声明的输出上限 `max_tokens`（如 1,000 tokens）= **先冻结 3,000 tokens**。额度够才放行。
+- **推理后对账（Reconcile，Q4）**：实际只用了输入 2,000 + 输出 600 = 2,600 tokens → **立刻退还多冻结的 400 tokens**。
+- **如果实际用量意外超过了预扣呢？** 已经生成完的字不可能“退货拒收”，系统必须提前定好规矩：补扣差额、记成欠费由后续额度抵扣，或者用 `max_tokens` 严格封顶。
+
+#### 3. 两种记账工具的避坑细节
+- **令牌桶（Token Bucket，Q5）**：像每分钟自动往桶里放筹码的售票机，桶容量允许短时间涌进一小波突发流量。
+  - **两个避坑点**：① 它控制的是“速率 + 突发”，不是精确的滑动时间窗口；② 令牌桶里的“令牌（bucket tokens）”是**入场筹码**，不是大模型生成的文本 Token，别被同名搞混。
+- **并发信号量 + TTL 租约（Q6）**：像带倒计时的餐桌号牌。
+  - **两个避坑点**：① **绝不能在 HTTP 响应刚吐出第一个字时就释放桌子**，流式生成期间必须全程占着；② 每张号牌必须带过期时间（TTL Lease），防止某个 Worker 进程突然宕机后，这张桌子一辈子没人回收。
+
+#### 4. 分布式环境下的“防超卖”与“全额回滚”
+- **原子检查与预扣（Q7）**：多个网关同时工作时，如果网关 A 和 B 同时读到剩余额度 `5,000`，各自放行一个 `3,000` 的请求，就会超卖成 `6,000`。必须用 **Redis 原子脚本（Lua）、原子计数器、数据库事务或专用配额服务**保证“查余额 + 扣款”一步完成（注意 Redis Cluster 的多 Key 脚本只能落在同一个 hash slot 里）。
+- **多预算回滚（Q8）**：一个请求要同时扣 `RPM`、`TPM`、`并发`、`组织配额`、`模型配额` 好几本账。如果前 4 本都扣成功了，第 5 本“模型配额”耗尽了，**必须把前 4 本已预扣的额度全部原路回滚**，否则就会出现“请求被拒了，额度却凭空消失”的泄漏。
+
+---
+
+### 第三层：调度、路由与容错（过载防爆阀：排队、选路与优雅保命）
+
+![LLM 请求调度与容错保护（中文手绘版 3/3）](/articles/llm-rate-limiting-architecture/diagram_3_zh_handdrawn.png)
+
+流量平稳时大家都体面，真正拉开架构差距的，是**高峰挤爆**和**上游出故障**的时候。
+
+#### 1. 有界排队 + 按“菜量”公平叫号（S1 & S2）
+- **队列必须有界**：限制最大排队长度 N 和最长等待时间 T，满了直接拒，客人断连就立刻从队里踢掉。记住一句大实话：**“排队不能变出新厨师，它只决定已经被接纳的活什么时候干。”** 无界队列只会把延迟和内存一起拖爆。
+- **按成本公平调度**：用加权公平队列（WFQ）或赤字轮询（DRR），防止大客户包场，同时用老化机制（Aging）避免小客户饿死。在大模型场景里，调度器必须**按预估 Token 成本扣权重，而不是按请求次数算**。
+
+#### 2. 背压与主动弃载（Backpressure & Load Shedding，S3）
+当推理算力见底时，等待延迟不会线性变慢，而是像曲棍球杆一样突然垂直飙升。成熟的系统会在延迟拐点到来之前就**主动弃载（Shed Load）**——通过降低准入率直接拒掉一部分新请求。**回应开篇 DeepSeek 事故**：暂停新充值、高峰返回 `503` 拒单、低谷打折错峰，本质上就是“宁可先拦住 20% 的新增流量，也要保住店里 80% 的存量用户不雪崩”。
+
+#### 3. 路由选路与上游限流（R7–R8 & S4）
+模型路由器会综合目标模型、可用性、成本、数据驻留/合规要求和各供应商自己的配额，把请求发给托管 API（Provider A/B）或自建 GPU 集群。
+- **极其关键的边界**：**通过了“我们平台”的限流，不等于通过了“上游供应商”的限流！**
+- **回应开篇 Claude 事故**：上游返回 `429`（自家额度用光）还是 `529`（平台全局过载）必须分开诊断，再决定等待重试、触发熔断（Circuit Breaker）还是切换到合规备用通道（比如从直连切到 AWS Bedrock / Google Vertex AI）。**切换备用模型有一条红线**：必须同时满足模型兼容性、数据合规要求，且备用供应商自己也有额度——绝不能对着同一个被限流的节点盲目死磕。
+
+#### 4. 重试的正确姿势：有上限、指数退避 + 随机抖动（S5）
+- 只重试瞬时错误，**绝不重试 `400` 参数错误**；尊重服务端返回的 `Retry-After`；限制最大重试次数（Retry Budget）。
+- 每次重试的等待时间拉长（指数退避），并加上一段随机时间（Jitter）把所有人错峰打散，防止几千个客户端在同一秒齐刷刷撞回来形成“重试风暴”。
+- **隐蔽的计费陷阱**：**客户端超时（Timeout）并不证明上游没处理！** 模型可能已经在后台开算了，盲目重试会导致重复生成和双倍扣费（支持幂等键 Idempotency Key 的接口务必带上）。
+
+---
+
+### 第四层：流式执行、结算与旁路闭环（全程看护与自我调节）
+
+模型开始通过 SSE（Server-Sent Events）一个字一个字往外吐结果时，**响应处理模块（R9）**与**旁路系统**接管下半场：
+
+#### 1. 流式取消（S6）：停止端菜 ≠ 后厨停火
+用户看了一半觉得不对劲，直接关掉网页或点了停止。网关检测到断连后，必须**显式向上游推理后端发取消信号**（如果上游支持），同时释放并发槽位并核销已生成的 Token。如果不透传取消，GPU 还会傻傻地把剩下的几千字算完、把钱烧光。
+
+#### 2. 热路径与旁路解耦（四个关键时刻）
+一次请求会依次经历 **① 准入预扣（估算值） → ② 流式执行 → ③ 后端上报真实用量 → ④ 对账核销并发送异步计费事件**。这里的架构分界线很明确：计费报表和监控大盘走异步旁路（最终一致就行，不拖慢主流程），但**限流拦截必须在热路径同步执行**。**回应开篇 OpenAI 事故**：2024 年 12 月 11 日那次全球 4 小时宕机，正是因为旁路遥测监控反过来打崩了核心控制面——旁路绝不能反噬主干。
+
+#### 3. 把 7 种故障写进明文契约（S7）
+成熟系统从不假设依赖永远健康，而是提前为每一种异常签好兜底规则：
+- **配额库挂了**：提前定好是 `Fail-Open`（放行保体验）、`Fail-Closed`（拒绝保钱包），还是降级到有界的本地限流；
+- **上游挂了**：熔断 + 合规降级；
+- **队列满了**：直接返回容量错误（如 `503`）；
+- **客户端断连**：向上游发取消、释放槽位；
+- **用量元数据缺失**：按预设规则结算，**绝不凭空编造 Token 数**；
+- **Worker 崩溃**：靠并发租约 TTL 自动回收槽位；
+- **流式传输中途断开**：**回应开篇 Claude 的 `200 OK` 暗雷**——绝不能只看初始 HTTP 状态码，必须在流式层捕获中途错误事件并标记为未完成。
+
+---
+
+## 五、让静态框架“跑”起来：一个请求的完整端到端演练
+
+为了把上面的四层真正串成一条线，我们跟踪一个具体请求：
+> `POST /v1/chat/completions`，输入约 **2,000 tokens**，`max_tokens = 1,000`，`stream: true`。
+
+![一次 LLM 请求的端到端全流程演练（中文手绘版）](/articles/llm-rate-limiting-architecture/diagram_4_e2e_zh_handdrawn.png)
+
+看完这条时间线，你会发现整套架构里没有任何一个零件是多余的——它们环环相扣，从进门那一毫秒一直看护到最后一个字吐完、退回多余押金为止。
+
+---
+
+## 六、穿透细节：可以带走的 5 条底层架构不变量
+
+以后不管你是自己搭 AI 网关，还是评估云厂商的限流方案，真正值得记住并迁移到其他系统的，是这 **5 条底层原则**：
+
+1. **热路径与旁路严格解耦**：收银检票（限流）必须同步实时，财务盘账（计费与监控）走异步旁路，且旁路绝不能反噬主干。
+2. **面对不确定成本，用“预扣 + 对账 + 回滚”闭环**：事前按上限锁额度，事后按实多退少补；跨多本账扣款时，部分失败必须全额回滚。
+3. **一切皆有界（Bounded Everything）**：队列有上限、等待有超时、重试有预算、并发槽位有 TTL 租约、过载前主动弃载。无界的东西在高峰期一定会拖垮全系统。
+4. **把故障当成一等公民，而不是事后补丁**：配额库宕机、上游 429/529、流式中途断开、用量丢失、客户端超时，每一条异常路径都必须有明确契约。
+5. **资源生命周期必须对齐真实物理占用**：并发槽位对齐的是 GPU 在算（不是首包返回），取消信号必须透传到真正干活的推理后端。
+
+---
+
+## 七、留给你的 3 个架构思考题
+
+合上这篇文章之前，不妨试着用自己的话回答下面 3 个由浅入深的问题，看看这套架构是不是已经真正装进脑子里了：
+
+1. **直觉防坑题**：如果你做了一个 AI 聊天工具，每次看到模型吐出**第一个字**，就把“并发名额（餐桌）”释放给下一个人，高峰期会发生什么？
+2. **架构权衡题**：老板既要求“计费绝不能白白亏钱”，又要求“配额库 Redis 挂了时不能把 VIP 客户拦在门外”（`Fail-Closed` 与 `Fail-Open` 的冲突）。你会怎么给老板设计一个折中方案？
+3. **全局闭环题**：回头看第三节的四层架构图，为什么底部的“旁路监控与背压决策”有一条红色虚线指回第二层的“配额与准入层”？如果砍掉这条反馈线，上游模型突然变慢时整个系统会发生什么？
+
+<<<en>>>
+> If you have used Kimi, DeepSeek, ChatGPT, or Claude, you have almost certainly run into "Server is busy," "Engine overloaded," or `429 Too Many Requests`.
+> Many engineers wonder: isn't API rate limiting just counting how many requests arrive per minute? Why do even the world's top foundation-model teams repeatedly hit traffic walls, pause top-ups, or suffer global outages?
+
+**By the end of this guide, you will walk away with 4 concrete things:**
+- **Clarity on the real bottlenecks**: Tell `RPM`, `TPM`, concurrency slots, and context windows apart—so the next time you see `429`, `503`, `529`, or mid-stream drops, you know immediately whether the bottleneck is on your side or upstream.
+- **A complete architectural blueprint**: Unify scattered rate-limiting concepts into a single "4-Layer Core + Out-of-Band Feedback Loop" model you can use directly when building an AI gateway, choosing model routing, or evaluating cloud providers.
+- **5 expensive production traps to avoid**: Releasing concurrency slots on the first token, blindly retrying client timeouts (causing double billing), leaking quota when multi-budget reservation partially fails, burning GPU cycles after users close the browser tab, and letting telemetry take down the hot path.
+- **5 transferable system invariants**: Beyond LLMs, any high-concurrency, long-running distributed system with unknown upfront cost obeys the same anti-cascade laws.
+
+The answers are hiding in 4 real-world incidents many of us experienced firsthand.
+
+---
+
+## 1. Four Real-World Outages: Why Even Top LLM Teams Get Overwhelmed
+
+### 1. Kimi (Moonshot AI): Long-Context Overload & Prediction-Based Early Rejection
+In March 2024, Kimi's ultra-long-context launch triggered traffic far beyond projections and forced multiple emergency scale-ups. The most authoritative first-party postmortem comes from Moonshot AI's own serving architecture paper, **[Mooncake: A KVCache-centric Disaggregated Architecture for LLM Serving (arXiv:2407.00079)](https://arxiv.org/abs/2407.00079)**. Its abstract states the reality of long-context serving plainly:
+
+> *"Unlike traditional studies that assume all requests will be processed, Mooncake faces challenges due to highly overloaded scenarios. To mitigate these, we developed a prediction-based early rejection policy."*
+
+That prediction-based early rejection policy allowed Kimi to handle **75% more requests** under real-world overload.
+
+> **Question to hold onto**: Why can traditional web services assume every request can wait in a queue, whereas Moonshot AI had to reject requests *early* at the door?
+
+![Moonshot AI official Mooncake paper abstract (arXiv:2407.00079): disclosing highly overloaded scenarios and prediction-based early rejection](/articles/llm-rate-limiting-architecture/evidence_kimi_mooncake_arxiv.png)
+
+### 2. DeepSeek (February 2025): "Server Resources Strained" & Paused API Top-Ups
+Around Lunar New Year 2025, DeepSeek went viral globally and users constantly saw "Server is busy, please try again later" (HTTP `503` overload protection). In early February 2025, the DeepSeek Open Platform posted an orange banner: **"Server resources are currently strained. To avoid impacting your services, we have suspended API top-ups. Existing balances remain usable."** Soon after, DeepSeek introduced **off-peak pricing** to shift batch workloads to nighttime hours (source: [Guancha / Phoenix News report](https://news.ifeng.com/c/8gluPDIeX7c)).
+
+> **Question to hold onto**: During peak traffic, why pause new top-ups and reject requests with `503` instead of letting everyone wait patiently in a queue?
+
+![News report screenshot showing DeepSeek Open Platform's official orange banner pausing API top-ups due to strained server resources](/articles/llm-rate-limiting-architecture/evidence_deepseek_news.png)
+
+### 3. OpenAI (Dec 2024 & Mar 2025): From "Melting GPUs" to Telemetry Taking Down the Core
+- **Incident A (March 2025 Studio Ghibli wave)**: GPT-4o native image generation went viral overnight. CEO Sam Altman posted *"our GPUs are melting"* and rolled out emergency temporary rate limits for free-tier users.
+- **Incident B (December 11, 2024 — 4-hour global outage)**: According to [OpenAI's official status postmortem](https://status.openai.com/incidents/ctrsv3lwd797), the outage that took down ChatGPT, the API, and Sora worldwide was triggered by **deploying a new telemetry service**, which overwhelmed the Kubernetes control plane across global clusters.
+
+> **Question to hold onto**: How could a monitoring service meant only to *observe* metrics end up taking down core inference worldwide for four hours?
+
+![OpenAI official December 11, 2024 incident postmortem explaining how a new telemetry service overwhelmed the Kubernetes control plane](/articles/llm-rate-limiting-architecture/evidence_openai_postmortem.png)
+
+### 4. Anthropic Claude: Overload Spikes, `429` vs `529`, and the Streaming `200 OK` Trap
+Check [Claude's official status page (status.claude.com)](https://status.claude.com/) and you will see repeated yellow degradations and red outage bars across a 90-day window. In [Claude's API error specification](https://platform.claude.com/docs/en/api/errors), Anthropic explicitly separates `429 rate_limit_error` (your own account quota is exhausted) from `529 overloaded_error` (platform-wide capacity is saturated)—and warns that in **SSE streaming mode**, the initial HTTP response is already `200 OK`, meaning overload errors arrive *mid-stream* inside SSE frames.
+
+> **Question to hold onto**: Why can a streaming request return `200 OK`, start outputting tokens, and still fail halfway through?
+
+![Claude official status page screenshot showing 90-day API uptime and degradation/outage incidents](/articles/llm-rate-limiting-architecture/evidence_anthropic_status.png)
+
+---
+
+## 2. The Core Difference: Why LLM Rate Limiting Is 10x Harder
+
+With those four questions in mind, the root cause becomes crystal clear.
+
+**Rate-limiting a traditional web API is like managing a vending machine. Rate-limiting an LLM API is like managing a viral stir-fry restaurant with only 20 tables.**
+
+- **Vending machine (weather lookup, package tracking, CRUD APIs)**: Drop a coin, get a bottle in 1 second. Every call costs roughly the same, so counting "bottles per minute" keeps the system safe.
+- **Viral stir-fry restaurant (LLM inference)**: Obeys completely different physics. The entire architecture is forced into existence by **3 unavoidable physical constraints**:
+  1. **Unknown upfront cost**: One guest orders plain fried rice (a 10-word reply); another orders a 12-course banquet (a 5,000-word essay or high-res image). Even the chef does not know the final token count until generation finishes.
+  2. **Long duration & continuous resource lock**: A dish takes 10–60 seconds and is served bite by bite (streaming). Until the guest finishes and checks out, the table (GPU VRAM / KV Cache) stays occupied and cannot be turned over.
+  3. **Multi-dimensional, shared bottlenecks**: The restaurant is simultaneously constrained by door entry speed, kitchen throughput, and table count—and you are bounded not only by your own limits, but also by upstream model providers' limits.
+
+The cleanest way to understand the system is through **three lenses on the same machine**:
+- **System Assembly**: How requests flow and how synchronous admission decouples from async billing and telemetry;
+- **The Cash Register**: How to meter, reserve, and reconcile when output length is unknown upfront;
+- **The Relief Valve & Dispatcher**: How to survive traffic spikes, upstream saturation, and mid-stream disconnects.
+
+---
+
+## 3. Global Skeleton: Collapsing 27 Modules into a 4-Layer Machine
+
+Grouping all 27 core modules by responsibility reveals just **4 hot-path layers + 1 out-of-band telemetry & backpressure loop**:
+
+![LLM Rate-Limiting System — 4-Layer Global Architecture (Hand-Drawn Diagram)](/articles/llm-rate-limiting-architecture/diagram_0_4layer_zh_handdrawn.png)
+
+Keep each layer's mission in mind and none of the downstream details will feel overwhelming:
+
+| Layer | Restaurant Analogy | Core Mission | What Breaks If You Get It Wrong? |
+| :--- | :--- | :--- | :--- |
+| **1. Ingress Auth & Estimation** | Verify membership card + estimate meal size | Resolve true identity server-side; estimate input tokens & output cap | Trusting client fields invites abuse; omitting history or RAG context severely underestimates cost |
+| **2. Quota & Admission** | Check door rate, free tables, and place a card hold | Real-time enforcement; atomic multi-budget reservation with full rollback | Non-atomic checks oversell capacity; partial failure without rollback leaks quota |
+| **3. Scheduling, Routing & Fault Tolerance** | Issue bounded waitlist tickets + pick kitchens + failover | Bounded fair queuing, proactive load shedding, compliant failover & jittered retries | Unbounded queues blow up memory & latency; naive retries cause retry storms and double billing |
+| **4. Streaming Execution & Settlement** | Watch the table + yell "stop cooking" on walkout + refund hold | Hold concurrency slot for full stream, propagate cancellation, reconcile & bill asynchronously | Releasing on first token melts GPUs; skipping upstream cancellation burns compute for nobody |
+
+---
+
+## 4. Deep Dive Across the 4 Layers: Answering All 4 Incidents
+
+### Layer 1: Ingress Auth & Estimation (Know Who It Is, Estimate the Bill)
+
+![LLM Rate-Limiting Architecture — System Overview (Hand-Drawn 1/3)](/articles/llm-rate-limiting-architecture/diagram_1_zh_handdrawn.png)
+
+When a request arrives from a client (App, SDK, or Agent, **R1**), it hits the **API Gateway (R2)** for TLS termination, unique `request_id` assignment, and basic schema validation, followed by two critical steps:
+
+1. **Identity Resolution (R3): Never trust self-reported credentials**
+   - The server validates the API key and resolves the authoritative `org_id`, `project_id`, `principal`, `model`, and `endpoint`.
+   - **Security invariant**: Never trust identity or quota-tier fields supplied by the client payload.
+2. **Normalization & Input Token Estimation (R4)**
+   - "Input tokens" is not just the user's latest prompt. It includes **system prompts, developer instructions, conversation history, RAG-retrieved chunks, and tool outputs**; "output tokens" includes both generated text and tool-call arguments.
+   - **Answering Kimi's Mooncake paper**: **Context Window ≠ Rate Limit**. Fitting a huge document into the context window is like having a plate big enough for a feast—it does not mean the kitchen can cook 100 of them in a minute. Massive long-context bursts saturate TPM and KV Cache immediately, which is why Moonshot AI had to build prediction-based early rejection right at admission.
+
+---
+
+### Layer 2: Quota & Admission (Three Rulers + Reserve-Then-Reconcile)
+
+![LLM Token & Quota Management (Hand-Drawn 2/3)](/articles/llm-rate-limiting-architecture/diagram_2_zh_handdrawn.png)
+
+Next, the request enters the **synchronous hot-path enforcement zone (R5–R6)**. The policy engine resolves every applicable scope (`Global → Org → Project → API Key → User → Model → Endpoint`), and **every mandatory scope must pass**.
+
+This layer relies on **4 key mechanisms**:
+
+#### 1. Three Non-Interchangeable Rulers: `RPM ≠ TPM ≠ Concurrency`
+- **RPM (Requests Per Minute)**: How many parties enter the door per minute. A 10-word prompt and a 10,000-word prompt both count as 1 request. Protects gateways and auth pipelines.
+- **TPM (Tokens Per Minute)**: How many total dishes the kitchen can produce per minute (input + output throughput). Protects compute throughput and commercial quotas.
+- **Concurrency**: The 20 physical tables inside the restaurant. As long as the model is generating, the table is occupied. Protects GPU VRAM and KV Cache—the exact resource that runs dry first during OpenAI's image surge and DeepSeek's long-chat peaks.
+
+#### 2. Unknown Upfront Cost? Hotel-Style "Pre-Authorize, Then Refund"
+Waiting until generation finishes to deduct quota lets high concurrency blow past limits in under a second. Production gateways use **two-phase accounting**:
+- **Pre-inference Reserve (Q3)**: Estimated input (e.g., 2,000 tokens) + declared `max_tokens` (e.g., 1,000 tokens) = **freeze 3,000 tokens upfront**. Admit only if sufficient budget exists.
+- **Post-inference Reconcile (Q4)**: Actual usage turns out to be 2,000 input + 600 output = 2,600 tokens → **refund the unused 400 tokens immediately**.
+- **What if actual usage exceeds the reservation?** You cannot "un-generate" tokens already sent. The system must define an explicit policy upfront: deduct the overage, record debt against future budget, or enforce a strict `max_tokens` ceiling.
+
+#### 3. Two Accounting Primitives & Their Subtle Traps
+- **Token Bucket (Q5)**: Refills admission chips at a steady rate while allowing short bursts up to bucket capacity.
+  - **Two traps**: (1) It governs rate + burst, not an exact sliding window; (2) "bucket tokens" are *admission chips*, not LLM text tokens—never conflate the two.
+- **Concurrency Semaphore + TTL Lease (Q6)**: Numbered table passes with an expiration timer.
+  - **Two traps**: (1) **Never release the slot on first byte / first token**—hold it for the entire stream; (2) Every lease needs a TTL so that if a worker crashes mid-stream, the table is automatically reclaimed instead of leaking forever.
+
+#### 4. Preventing Overselling & Quota Leaks in Distributed Gateways
+- **Atomic Check-and-Reserve (Q7)**: If Gateway A and Gateway B both read `5,000` remaining tokens and each admits a `3,000`-token request, you oversell to `6,000`. Use **Redis Lua scripts, atomic counters, DB transactions, or a dedicated quota service** to combine read + deduct atomically (remember Redis Cluster multi-key scripts require keys in the same hash slot).
+- **Multi-Budget Rollback (Q8)**: One request deducts from `RPM`, `TPM`, `Concurrency`, `Org Quota`, and `Model Quota`. If the first 4 succeed and the 5th fails, **roll back all 4 prior reservations**—otherwise rejected requests silently drain the user's quota.
+
+---
+
+### Layer 3: Scheduling, Routing & Fault Tolerance (The Overload Relief Valve)
+
+![LLM Request Scheduling & Failure Handling (Hand-Drawn 3/3)](/articles/llm-rate-limiting-architecture/diagram_3_zh_handdrawn.png)
+
+Every architecture looks clean at low traffic. What separates production systems from toys is how they behave during **overload** and **upstream failures**.
+
+#### 1. Bounded Queuing + Cost-Weighted Fair Scheduling (S1 & S2)
+- **Queues must be bounded**: Cap max queue depth N and max wait time T; reject immediately when full and evict canceled clients. Remember: **"Queuing cannot conjure extra GPUs—it only orders already-admitted work."** Unbounded queues destroy both memory and tail latency.
+- **Fairness by token cost**: Use Weighted Fair Queuing (WFQ) or Deficit Round Robin (DRR) with aging so heavy tenants cannot starve small ones—and charge weights by **estimated token cost**, not raw request count.
+
+#### 2. Backpressure & Proactive Load Shedding (S3)
+As inference capacity saturates, latency does not degrade linearly—it shoots vertically like a hockey stick. Mature systems **shed load before the knee of the curve** by lowering admission rates and rejecting excess traffic early. **Answering DeepSeek's outage**: pausing new top-ups, returning `503` at peak, and discounting off-peak hours is textbook load shedding—sacrificing 20% of excess demand so the remaining 80% of active users don't collapse together.
+
+#### 3. Routing & Upstream Provider Limits (R7–R8 & S4)
+The model router weighs target model, availability, cost, data residency/compliance, and each upstream provider's remaining quota when dispatching to hosted APIs or self-hosted GPU clusters.
+- **Critical boundary**: **Passing *your* gateway's rate limit does NOT guarantee passing the *upstream provider's* rate limit.**
+- **Answering Claude's errors**: Distinguish upstream `429` (your account limit) from `529` (provider-wide overload) before deciding whether to back off, trip a circuit breaker, or fail over to a compliant backup route (e.g., AWS Bedrock / Google Vertex AI). **Failover redline**: only switch when model compatibility, data compliance, and backup capacity are all verified—never hammer an already rate-limited endpoint.
+
+#### 4. Retrying Properly: Capped, Exponential Backoff + Jitter (S5)
+- Retry only transient errors—**never retry `400` bad requests**; honor `Retry-After` headers; enforce a strict Retry Budget.
+- Increase wait times exponentially and add random **Jitter** to spread clients out, preventing thousands of callers from slamming back in lockstep ("retry storms").
+- **Hidden billing trap**: **A client timeout does NOT prove the upstream never ran your request.** Blindly retrying can trigger duplicate generation and double billing—always pass an Idempotency Key when supported.
+
+---
+
+### Layer 4: Streaming Execution, Settlement & Out-of-Band Feedback Loop
+
+Once the model begins streaming tokens over SSE (Server-Sent Events), the **Response Handler (R9)** and **out-of-band systems** take over:
+
+#### 1. Stream Cancellation (S6): Stopping Delivery ≠ Stopping the Kitchen
+When a user closes the browser tab or clicks Stop, the gateway must **explicitly propagate cancellation to the upstream inference backend** (where supported), release the concurrency slot, and reconcile tokens already generated. Without upstream cancellation, GPUs keep burning compute and money for nobody.
+
+#### 2. Decoupling the Hot Path from Out-of-Band Systems
+Every request moves through four moments: **1. Admission Reserve (estimated) → 2. Streaming Execution → 3. Backend Reports Actual Usage → 4. Reconcile & Emit Async Billing Events**. The boundary is strict: billing ledgers and observability dashboards run asynchronously (eventual consistency is fine), while **rate-limit enforcement stays synchronous on the hot path**. **Answering OpenAI's Dec 11 outage**: when an out-of-band telemetry rollout overwhelmed the Kubernetes control plane, it violated this exact boundary—out-of-band systems must never take down the hot path.
+
+#### 3. Turning 7 Failure Modes into Explicit Contracts (S7)
+Production systems never assume dependencies stay healthy; every failure path gets a written contract:
+- **Quota store down**: Pre-decide `Fail-Open` (preserve UX), `Fail-Closed` (protect spend), or bounded local fallback;
+- **Upstream down**: Circuit breaker + compliant failover;
+- **Queue full**: Reject immediately with a capacity error (e.g., `503`);
+- **Client disconnect**: Propagate upstream cancel + release slot;
+- **Missing usage metadata**: Settle via a predefined policy—**never fabricate token counts**;
+- **Worker crash**: Reclaim concurrency slots via TTL leases;
+- **Mid-stream failure**: **Answering Claude's `200 OK` trap**—never judge success solely by the initial HTTP status; inspect SSE frames for mid-stream error events and mark the response incomplete.
+
+---
+
+## 5. Putting It in Motion: End-to-End Walkthrough of a Single Request
+
+To see all four layers working together, trace one concrete call:
+> `POST /v1/chat/completions`, ~**2,000 input tokens**, `max_tokens = 1,000`, `stream: true`.
+
+![End-to-End Lifecycle of a Single Streaming LLM Request (Hand-Drawn Diagram)](/articles/llm-rate-limiting-architecture/diagram_4_e2e_zh_handdrawn.png)
+
+Walk down that timeline and you will see that not a single component is ornamental—every step protects the system from the millisecond the request enters until the final token lands and unused budget is refunded.
+
+---
+
+## 6. Five Architecture Invariants to Take With You
+
+Whether you are building an AI gateway from scratch or evaluating a managed cloud offering, these **5 underlying invariants** transfer to almost any distributed system:
+
+1. **Strict Hot-Path vs. Out-of-Band Decoupling**: Admission control must be synchronous and real-time; billing and telemetry run asynchronously and must never jeopardize the hot path.
+2. **Reserve + Reconcile + Rollback for Unknown Costs**: Lock upper-bound budget upfront, refund the difference afterward, and roll back completely on partial multi-budget failure.
+3. **Bounded Everything**: Bounded queues, bounded wait times, retry budgets, TTL-leased concurrency slots, and proactive load shedding before the latency knee. Anything unbounded will eventually take down the system.
+4. **First-Class Failure Contracts**: Quota store outages, upstream `429`/`529`, mid-stream drops, missing usage metadata, and client timeouts must each have explicit, tested behavior.
+5. **Align Resource Lifecycles to Physical Consumption**: Concurrency slots track active GPU compute (not first-token arrival), and cancellation must propagate all the way to the inference engine.
+
+---
+
+## 7. Three Architecture Questions to Test Your Understanding
+
+Before closing this guide, try answering these three questions in your own words:
+
+1. **Intuition Check**: If you build an AI chat app and release the concurrency slot as soon as the model outputs its **first token**, what happens during peak traffic?
+2. **Trade-off Design**: Leadership demands both "never leak billing spend" and "never lock out VIP customers if Redis goes down" (`Fail-Closed` vs. `Fail-Open`). How would you design a pragmatic middle ground?
+3. **Closed-Loop Thinking**: Look back at the 4-layer diagram in Section 3—why is there a red dashed feedback arrow from Out-of-Band Telemetry & Backpressure back up to Layer 2 (Quota & Admission)? If you cut that loop, what happens when an upstream model suddenly slows down?
