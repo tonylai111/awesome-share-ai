@@ -18,7 +18,6 @@ readingMinutes: 15
 
 
 
----
 
 ## 目录
 
@@ -31,7 +30,6 @@ readingMinutes: 15
 7. [四大设计模式](#7-四大设计模式)
 8. [一图速览](#8-一图速览)
 
----
 
 ## 1. 什么是智能体工作流
 
@@ -92,7 +90,6 @@ readingMinutes: 15
 - 相比"直接提示 LLM 写文章"，它因**多方查找资料 + 深度思考**，产出更周全、更有深度。
 - Andrew 本人已在法律合规、医疗、商业产品调研等领域搭过大量专用研究智能体，因此这套思路有直接实用价值。
 
----
 
 ## 2. 自主性的程度
 
@@ -126,7 +123,6 @@ Andrew 的看法：这种二元争论没必要。他改用 **agentic（具备智
 - **低自主端**：大量企业正在构建，非常有价值的应用（流程明确、可靠）。
 - **高自主端**：仍在研发，更难控制、更不可预测，是活跃的研究方向。
 
----
 
 ## 3. 智能体 AI 的优势
 
@@ -167,7 +163,6 @@ Andrew 的看法：这种二元争论没必要。他改用 **agentic（具备智
 | 搜索类型     | 普通网页搜索 → 新闻搜索（查最新突破）                      |
 | LLM 与供应商 | 不同步骤尝试不同模型/供应商，择优                         |
 
----
 
 ## 4. 典型应用示例
 
@@ -218,7 +213,6 @@ Andrew 的看法：这种二元争论没必要。他改用 **agentic（具备智
 | 纯文本资产（LLM 天生擅长）   | 多模态输入（声音、视觉、音频） |
 | 按部就班、可靠           | 不可预测、可靠性低       |
 
----
 
 ## 5. 核心技能：任务分解
 
@@ -276,7 +270,6 @@ Andrew 的看法：这种二元争论没必要。他改用 **agentic（具备智
 现实中你会：搭出初始工作流 → 反复迭代改进多次 → 达到满意的性能。  
 推动改进的关键能力，就是下一节的**评估**。
 
----
 
 ## 6. 评估（Evals）与错误分析
 
@@ -314,7 +307,6 @@ LLM 输出自由文本，很多标准（如文章质量）无法用代码给出�
 - **错误分析（error analysis）**：检查中间输出（traces/追踪记录），逐步排查哪里没达到预期，寻找改进机会。
 - 评估 + 错误分析是关键技能，课程**第 4 模块**深入讲解。
 
----
 
 ## 7. 四大设计模式
 
@@ -375,7 +367,6 @@ LLM 写代码 → 构造提示让它检查正确性/风格/效率并给出评审
 
 - 更难控制（难预知智能体会做什么），但研究表明在写传记、下棋决策等复杂任务上能带来更好结果。课程后续深入。
 
----
 
 ## 8. 一图速览
 
@@ -398,7 +389,6 @@ LLM 写代码 → 构造提示让它检查正确性/风格/效率并给出评审
 > Organized from the Feishu document "Module 1 - Introduction to Agentic Workflows" (Andrew Ng's *Agentic AI* short course, Module 1).
 > The source is a side-by-side bilingual transcript with video timestamps. This English edition keeps every concept, removes timestamps and spoken repetition, and reorganizes by topic.
 
----
 
 ## Table of Contents
 
@@ -411,7 +401,6 @@ LLM 写代码 → 构造提示让它检查正确性/风格/效率并给出评审
 7. [Four Design Patterns](#7-four-design-patterns)
 8. [One-Page Cheat Sheet](#8-one-page-cheat-sheet)
 
----
 
 ## 1. What Is an Agentic Workflow
 
@@ -472,7 +461,6 @@ plans the research → calls a search engine to download pages → synthesizes a
 - Compared with directly prompting an LLM, it finds and downloads multiple sources and thinks deeply, producing a more thoughtful report.
 - Andrew has built many specialized research agents — legal/compliance documents, healthcare, business product research — so these ideas have direct practical value.
 
----
 
 ## 2. Degree of Autonomy
 
@@ -506,7 +494,6 @@ Andrew's view: this binary debate is unnecessary. He uses **agentic** as an **ad
 - **Low-autonomy end**: many valuable applications already built by businesses today (clear process, reliable).
 - **High-autonomy end**: still under active research, harder to control and less predictable.
 
----
 
 ## 3. Benefits of Agentic AI
 
@@ -547,7 +534,6 @@ Though slower than pure one-shot generation, parallelism makes it much faster th
 | Search type | General web search → news search (for the latest breakthroughs) |
 | LLM and provider | Try different models/providers at different steps and pick the best |
 
----
 
 ## 4. Representative Applications
 
@@ -598,7 +584,6 @@ An agent autonomously uses a web browser for complex tasks (e.g. check seat avai
 | Text-only assets (LLMs are built for text) | Rich multimodal inputs (sound, vision, audio) |
 | Step-by-step and reliable | Unpredictable and less reliable |
 
----
 
 ## 5. The Key Skill: Task Decomposition
 
@@ -655,7 +640,6 @@ v2: Write first draft → critique it → revise the draft → …continue itera
 
 In practice you build an initial workflow, then iterate and improve it many times until it reaches the performance you want. The skill that drives this improvement is the next section: **evals**.
 
----
 
 ## 6. Evals and Error Analysis
 
@@ -693,7 +677,6 @@ Approach: use a second LLM as a judge — prompt it to "assign this essay a qual
 - **Error analysis**: examine intermediate outputs (traces) to see where the system falls short and find opportunities to improve.
 - Evals + error analysis are a key skill, covered in depth in **Module 4**.
 
----
 
 ## 7. Four Design Patterns
 
@@ -754,7 +737,6 @@ Just as a human manager hires a team for a complex project, have multiple agents
 
 - Harder to control (you don't always know what agents will do), but research shows better outcomes on many complex tasks, including writing biographies and choosing chess moves. Covered later in the course.
 
----
 
 ## 8. One-Page Cheat Sheet
 
