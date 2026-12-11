@@ -1,0 +1,773 @@
+---
+title:
+  zh: "20261212- Andrew Ng《Agentic AI》Module 1 学习笔记：智能体工作流入门"
+  en: "20261212 - Andrew Ng Agentic AI Module 1 Notes: Intro to Agentic Workflows"
+description:
+  zh: "Andrew Ng《Agentic AI》课程模块一学习笔记。讲清什么是智能体工作流、自主性光谱、三大优势、任务分解、评估方法和四大设计模式，配三张手绘流程图。"
+  en: "Study notes for Module 1 of Andrew Ng's Agentic AI course: what agentic workflows are, the autonomy spectrum, three benefits, task decomposition, evals, and four design patterns, with three hand-drawn diagrams."
+date: "2026-12-12"
+tags: [agentic-ai, andrew-ng, workflow, learning-notes]
+category: ai
+readingMinutes: 15
+---
+
+<<<zh>>>
+
+> 整理自飞书文档《Module 1 - Introduction to Agentic Workflows》（Andrew Ng《Agentic AI》课程模块一）。  
+> 原始文档为中英双语逐段对照 + 视频字幕，本整理版保留全部知识点，去除时间戳与口语重复，按主题重新组织。
+
+
+
+---
+
+## 目录
+
+1. [什么是智能体工作流](#1-什么是智能体工作流)
+2. [自主性的程度](#2-自主性的程度)
+3. [智能体 AI 的优势](#3-智能体-ai-的优势)
+4. [典型应用示例](#4-典型应用示例)
+5. [核心技能：任务分解](#5-核心技能任务分解)
+6. [评估（Evals）与错误分析](#6-评估evals与错误分析)
+7. [四大设计模式](#7-四大设计模式)
+8. [一图速览](#8-一图速览)
+
+---
+
+## 1. 什么是智能体工作流
+
+### 1.1 现状：一次性生成
+
+如今多数人使用大语言模型（LLM）的方式是：给一个提示词，让它就某个主题**一口气写出整篇文章**——从第一个字到最后一个字，中途不能"退格"。
+
+- 事实：无论人还是 AI，被强制按完全线性的顺序写作，都写不出最好的作品。
+- 但尽管有这种约束，LLM 的表现仍然出人意料地好。
+
+### 1.2 对比：智能体工作流
+
+智能体工作流的做法更复杂，但产出质量高得多：
+
+```
+写大纲 → 判断是否需要联网检索 → 网页调研/下载网页
+      → 写第一稿 → 通读并判断哪里要改/要补研究 → 修订草稿 → ……循环
+```
+
+这更像人写东西的真实方式：**思考 → 研究 → 修改 → 再思考**，反复迭代。
+
+![图 1：一次性生成 vs 迭代式智能体工作流](/articles/andrew-ng-agentic-ai-module1-notes/diagram1_workflow.png)
+
+*图 1｜左：一次性生成，线性输出、无法回头；右：智能体工作流，写大纲 → 检索 → 起草 → 反思 → 修订的迭代循环。*
+
+> **核心定义**：智能体 AI 工作流 = 一个基于 LLM 的应用，通过**执行多个步骤**来完成一项任务。  
+> 它耗时更长，但成果质量显著更高。
+
+### 1.3 工作流中的组件
+
+以写文章为例，各环节可以由不同组件承担：
+
+| 环节               | 承担者                            |
+| ---------------- | ------------------------------ |
+| 写文章大纲            | LLM                            |
+| 决定搜索关键词、调用搜索 API | LLM                            |
+| 写第一稿             | LLM（输入下载好的网页）                  |
+| 反思、判断哪里需要改       | 另一个 LLM                        |
+| 核对关键事实           | **人在回路**（human-in-the-loop，可选） |
+| 修订草稿             | LLM                            |
+
+### 1.4 关键技能：任务分解
+
+本课程最重要的技能之一：把"写文章"这类复杂任务**拆成更小的步骤**，让工作流一次执行一步。
+
+- 难点在于：既要会拆步骤，又要会为每个步骤搭好能执行好的组件。
+- 这项能力决定了你能否为各种应用搭出智能体工作流。
+
+### 1.5 贯穿示例：研究智能体（Research Agent）
+
+课程会全程带大家搭一个研究智能体。输入一个主题（如"如何创办一家火箭公司与 SpaceX 竞争"），它会：
+
+```
+规划调研内容 → 调用搜索引擎下载网页 → 综合并排序发现
+→ 起草大纲 → 编辑智能体审核连贯性 → 生成完整 Markdown 报告
+```
+
+- 相比"直接提示 LLM 写文章"，它因**多方查找资料 + 深度思考**，产出更周全、更有深度。
+- Andrew 本人已在法律合规、医疗、商业产品调研等领域搭过大量专用研究智能体，因此这套思路有直接实用价值。
+
+---
+
+## 2. 自主性的程度
+
+### 2.1 为什么用 "agentic" 这个词
+
+AI 社区曾长期争论"什么才算智能体（agent）"——有人说自己做出了 agent，有人说那不算真正的 agent。
+
+Andrew 的看法：这种二元争论没必要。他改用 **agentic（具备智能体特征的）** 这个**形容词**——承认系统可以在不同程度上具备智能体特征，然后专注动手构建，而不是争论定义。
+
+### 2.2 低自主 vs 高自主
+
+| 维度    | 自主性较低         | 自主性较高             |
+| ----- | ------------- | ----------------- |
+| 步骤序列  | 程序员预先硬编码、完全确定 | LLM 自行决定步骤与顺序     |
+| 工具调用  | 由人硬编码         | LLM 自己选择是否/如何调用   |
+| 自主性体现 | 主要在 LLM 生成的文本 | 在决策、选工具、甚至写新函数和工具 |
+| 特点    | 可靠、可控、已大量商用   | 更难控制、更不可预测、研究前沿   |
+
+**光谱中间**是半自主智能体：能做部分决策、选择工具，但工具多为预定义。
+
+### 2.3 本课程的图示约定（读图必备）
+
+| 颜色     | 含义                            |
+| ------ | ----------------------------- |
+| 🔴 红色  | 用户输入（用户查询、输入文档）               |
+| ⚪ 灰色框  | 对 LLM 的调用                     |
+| 🟢 绿色框 | 使用其他软件执行的动作（搜索 API、执行代码抓取网页等） |
+
+### 2.4 应用落在光谱的哪里
+
+- **低自主端**：大量企业正在构建，非常有价值的应用（流程明确、可靠）。
+- **高自主端**：仍在研发，更难控制、更不可预测，是活跃的研究方向。
+
+---
+
+## 3. 智能体 AI 的优势
+
+### 3.1 三大优势
+
+1. **能做以前做不到的事**（最大优势）：高效完成过去根本无法完成的复杂任务。
+2. **并行性**：某些任务比人快得多。
+3. **模块化**：从不同地方挑选最优组件，组合成高效工作流。
+
+### 3.2 性能：智能体 vs 非智能体
+
+基于 HumanEval 编程基准的数据：
+
+| 配置                          | 正确率  |
+| --------------------------- | ---- |
+| GPT-3.5 直接生成（非智能体）          | 40%  |
+| GPT-4 直接生成（非智能体）            | 67%  |
+| GPT-3.5 + 智能体工作流（写代码→反思→改进） | 大幅提升 |
+| GPT-4 + 智能体工作流              | 更好   |
+
+> **关键洞察**：从 GPT-3.5 升级到 GPT-4 的提升虽大，但**在旧模型上接入智能体工作流带来的提升更大**。  
+> 即便用当今最好的模型，智能体工作流仍能带来明显更好的性能。
+
+### 3.3 并行性：某些任务快过人类
+
+以写黑洞科普文章为例：
+
+- 人：只能**串行**一页页读完 9 个网页。
+- 智能体：3 个 LLM **并行**生成搜索词 → 9 个网页**并行**下载 → 汇总喂给 LLM 写作。
+
+虽然智能体比"一次性直接生成"慢，但和人相比，并行能力让它在某些任务上快得多。
+
+### 3.4 模块化：随时增删替换组件
+
+| 可替换项     | 可选方案                                      |
+| -------- | ----------------------------------------- |
+| 网页搜索引擎   | Google（经服务器）、Bing、DuckDuckGo、Tavily、u.com |
+| 搜索类型     | 普通网页搜索 → 新闻搜索（查最新突破）                      |
+| LLM 与供应商 | 不同步骤尝试不同模型/供应商，择优                         |
+
+---
+
+## 4. 典型应用示例
+
+复杂度从易到难排列，规律很清晰：**流程越明确越容易，步骤越不可预判越难**。
+
+### 4.1 发票处理（较易：流程明确）
+
+```
+输入发票 → PDF 转文本 API → LLM 判断是否为发票
+        → 是：提取字段（开票方、地址、金额、到期日）→ 调用工具写入数据库
+        → 否：忽略
+```
+
+- 有清晰的流程可循，LLM 只要按部就班执行，可靠性高。
+
+### 4.2 客户订单咨询（中等）
+
+```
+接收邮件 → LLM 提取关键信息（谁订购、订了什么、订单号）
+        → 调用函数查询订单数据库 → LLM 起草回复
+        → 用"审核请求工具"放入人工审核队列 → 人工批准后发送
+```
+
+- 已被许多企业构建和部署。"人工审核"环节降低了风险。
+
+### 4.3 客服智能体（较难：步骤需规划）
+
+要回答客户提出的**任何**问题，步骤无法预先确定：
+
+- "有黑色/蓝色牛仔裤吗？" → 需**规划**多次数据库查询（先查黑色库存，再查蓝色库存，再回复）。
+- "想退掉买的沙滩巾" → 需核实购买记录 → 核对退货政策（30 天内、未使用）→ 允许则开具退货装箱单 + 数据库标记"待退货"。
+
+这类任务需要 LLM **自己规划**查询顺序，更具挑战、更不可预测。
+
+### 4.4 计算机使用（最难：操控浏览器）
+
+让智能体自主操作网页浏览器完成复杂任务（如在 United 航空查两趟航班是否有空位）：
+
+- 能自主点击页面、填文本框、推理下一步；遇到障碍会改用 Google Flights 再折返。
+- **现状问题**：网页加载慢会让智能体困惑；很多网页超出其准确读取能力。
+- 结论：令人兴奋的前沿方向，但**目前尚不足以用于关键任务应用**。
+
+### 4.5 易 / 难的分界
+
+| 更容易               | 更难              |
+| ----------------- | --------------- |
+| 有清晰的分步流程 / 现成 SOP | 步骤无法预先获知，需边做边规划 |
+| 纯文本资产（LLM 天生擅长）   | 多模态输入（声音、视觉、音频） |
+| 按部就班、可靠           | 不可预测、可靠性低       |
+
+---
+
+## 5. 核心技能：任务分解
+
+### 5.1 研究智能体写文章的分解演进
+
+这是理解"分解 + 迭代"最好的例子：
+
+```
+第 0 版：直接生成（一步）→ 效果不够好，太肤浅
+   ↓ 拆解
+第 1 版：写大纲 → 生成搜索词并检索 → 基于结果写文章（三步）
+   ↓ 效果仍不够好，文章"脱节"（开头/中间/结尾不一致）
+   ↓ 把"写文章"这一步再拆
+第 2 版：写初稿 → 通读审阅 → 修订草稿 → ……可继续迭代
+```
+
+![图 2：任务分解的迭代演进](/articles/andrew-ng-agentic-ai-module1-notes/diagram2_decomposition.png)
+
+*图 2｜从 v0 直接生成，到 v1 拆成三步，再到 v2 引入审阅—修订循环的分解演进。*
+
+> Andrew 亲历：曾搭过一个研究智能体，输出读起来"脱节"——开头、中间、结尾不一致。解决办法就是模仿人类做法：先写初稿、再审阅、再修订。
+
+**边拆边问自己的关键问题**：
+
+> 这一步能不能用 **LLM**，或者用一段短代码、一次函数调用、一个工具来完成？  
+> 如果不能：作为人类我会怎么做？能否**再拆得更细**，直到可以用 LLM 或工具实现？
+
+### 5.2 另两个分解例子
+
+**客户订单咨询（三步）**
+
+| 步骤                        | 由谁做             |
+| ------------------------- | --------------- |
+| 1. 提取关键信息（谁发的邮件、订了什么、订单号） | LLM             |
+| 2. 查询客户记录（生成数据库查询）        | LLM + 调用函数      |
+| 3. 撰写并发送回复                | LLM + 调用发邮件 API |
+
+**发票处理（两步）**：PDF 转文本后 → ① 提取所需信息；② 调用函数更新数据库记录。
+
+### 5.3 搭建工作流的"积木"（Building Blocks）
+
+| 积木类型          | 作用                         |
+| ------------- | -------------------------- |
+| 大语言模型 / 多模态模型 | 生成文本、决定调用什么、提取信息           |
+| 专用 AI 模型      | PDF 转文本、文本转语音、图像分析等高度专业化任务 |
+| 软件工具 / API    | 网络搜索、实时天气、发邮件、查日历          |
+| 检索工具 / RAG    | 从数据库或大型文本库检索相关信息           |
+| 代码执行工具        | 让 LLM 写代码并在电脑上运行，完成广泛任务    |
+
+> 搭建工作流的大部分工作，就是：**审视人或企业正在做的事 → 用这些积木按顺序组合出任务**。  
+> 熟悉有哪些积木可用，能帮你更好地设想可以构建什么。
+
+### 5.4 迭代是常态
+
+现实中你会：搭出初始工作流 → 反复迭代改进多次 → 达到满意的性能。  
+推动改进的关键能力，就是下一节的**评估**。
+
+---
+
+## 6. 评估（Evals）与错误分析
+
+### 6.1 核心观点
+
+> 决定一个人能否把智能体工作流做得好的**最大预测因素**，是他能否推动一套**严谨规范的评估流程**。
+
+难点：很难**预先**知道哪里会出错。
+
+**最佳实践**：先构建出来 → 查看大量输出、手动找出希望改进的地方 → 再设计评估和改进方法。
+
+### 6.2 客观标准：写代码检查
+
+例：发现智能体总爱提竞争对手（"我们比 ComproCo 好多了""不像 RivalCo，我们退货很容易"）。
+
+- 这是**客观指标**：要么提了，要么没提。
+- 做法：列出竞品名单（ComproCo、RivalCo…），写代码统计输出中提及竞品的次数/占比，作为跟踪指标。
+
+### 6.3 主观标准：LLM 作为裁判（LLM as judge）
+
+LLM 输出自由文本，很多标准（如文章质量）无法用代码给出非黑即白的分数。
+
+做法：用另一个 LLM 当裁判，提示它"给这篇文章打 1–5 分"。生成多份报告让裁判打分，随改进观察分数上升。
+
+> 注意：Andrew 指出 LLM **并不擅长**这种 1–5 分打分，他本人不太用。后续模块会讲更准确的打分技巧（1–5 分可作为初步尝试）。
+
+### 6.4 两类评估 + 错误分析
+
+| 类型                     | 衡量对象          |
+| ---------------------- | ------------- |
+| 端到端评估（end-to-end）      | 整个智能体的输出质量    |
+| 组件级评估（component-level） | 工作流中单个步骤的输出质量 |
+
+- 两者服务于开发流程的不同环节。
+- **错误分析（error analysis）**：检查中间输出（traces/追踪记录），逐步排查哪里没达到预期，寻找改进机会。
+- 评估 + 错误分析是关键技能，课程**第 4 模块**深入讲解。
+
+---
+
+## 7. 四大设计模式
+
+构建工作流 = 把积木按某种模式组合起来。Andrew 总结四个关键设计模式：
+
+![图 3：四大设计模式](/articles/andrew-ng-agentic-ai-module1-notes/diagram3_patterns.png)
+
+*图 3｜反思、工具使用、规划、多智能体协作——四种把积木组合成工作流的核心模式。*
+
+### 7.1 反思（Reflection）
+
+让 LLM 检查并改进自己的输出。
+
+```
+LLM 写代码 → 构造提示让它检查正确性/风格/效率并给出评审
+          → 把评审反馈给模型 → 生成更好的版本
+```
+
+- 若结合工具（运行代码、看报错信息）反馈，迭代效果更好。
+- 也可设一个**独立的"评审智能体"**（被赋予评审角色的另一个 LLM）与生成智能体来回迭代 → 这是多智能体的雏形。
+- 提醒：不是魔法，不能保证 100% 成功，但常能带来可观的性能提升。
+- 课程**第 2 模块**深入讲解——实现出奇简单，提升却可能很明显。
+
+### 7.2 工具使用（Tool Use）
+
+给 LLM 提供可以调用的函数/工具，大幅扩展能力：
+
+| 场景                | 工具                                  |
+| ----------------- | ----------------------------------- |
+| "哪款咖啡机评测最好？"      | 网络搜索工具 → 搜网找更好答案                    |
+| "100 美元复利投资最终多少？" | 代码执行工具 → 写代码算答案                     |
+| 各类任务              | 数学/数据分析、网页与数据库检索、邮件/日历等生产力应用、图像处理…… |
+
+> LLM **决定用什么工具（调用什么函数）**的能力，让它能完成更多任务。课程第三模块详讲。
+
+### 7.3 规划（Planning）
+
+让 LLM 自己决定要采取的行动序列，而不是开发者预先硬编码。
+
+例（HuggingGPT 论文）：请求"生成一张女孩看书的图，姿势与图中男孩相同，再用语音描述这张新图"：
+
+```
+姿态检测模型（确定男孩姿势）→ 姿态到图像生成（生成女孩图）
+→ 图像转文本 → 文本转语音
+```
+
+- 规划 = LLM 决定一系列 API 调用及其正确顺序。
+- 现状：更难控制、更具实验性，但有时能带来惊喜结果。
+
+### 7.4 多智能体协作（Multi-Agent Collaboration）
+
+像人类经理组建团队一样，让多个扮演不同角色的智能体协作完成复杂任务。
+
+| 例子                   | 角色分工                               |
+| -------------------- | ---------------------------------- |
+| ChatDev（Chen Qian 等） | CEO、程序员、测试、设计师……像一家虚拟软件公司协作完成开发    |
+| 写营销宣传册               | 调研智能体（在线调研）+ 营销智能体（写文案）+ 编辑智能体（润色） |
+
+- 更难控制（难预知智能体会做什么），但研究表明在写传记、下棋决策等复杂任务上能带来更好结果。课程后续深入。
+
+---
+
+## 8. 一图速览
+
+| 关键词    | 一句话                             |
+| ------ | ------------------------------- |
+| 智能体工作流 | LLM 执行多个步骤完成任务，慢但质量高            |
+| 核心技能   | 任务分解 + 迭代改进                     |
+| 自主性    | 是形容词不是二元；从线性硬编码到 LLM 自主决策       |
+| 最大优势   | 做到以前做不到的事；顺带并行与模块化              |
+| 关键洞察   | 旧模型 + 智能体工作流 > 新模型直接生成          |
+| 分解心法   | 每步都问：能用 LLM 或工具做吗？不能就再拆         |
+| 评估     | 最大预测因素；先构建再找问题；客观用代码、主观用 LLM 裁判 |
+| 四模式    | 反思、工具使用、规划、多智能体协作               |
+| 落地难度   | 流程明确 + 纯文本 → 易；步骤未知 + 多模态 → 难   |
+
+> 三张手绘流程图已嵌入上文对应章节；可编辑源文件（`.excalidraw` / `.svg`）见同目录下 `flowcharts/` 文件夹。
+
+<<<en>>>
+
+> Organized from the Feishu document "Module 1 - Introduction to Agentic Workflows" (Andrew Ng's *Agentic AI* short course, Module 1).
+> The source is a side-by-side bilingual transcript with video timestamps. This English edition keeps every concept, removes timestamps and spoken repetition, and reorganizes by topic.
+
+---
+
+## Table of Contents
+
+1. [What Is an Agentic Workflow](#1-what-is-an-agentic-workflow)
+2. [Degree of Autonomy](#2-degree-of-autonomy)
+3. [Benefits of Agentic AI](#3-benefits-of-agentic-ai)
+4. [Representative Applications](#4-representative-applications)
+5. [The Key Skill: Task Decomposition](#5-the-key-skill-task-decomposition)
+6. [Evals and Error Analysis](#6-evals-and-error-analysis)
+7. [Four Design Patterns](#7-four-design-patterns)
+8. [One-Page Cheat Sheet](#8-one-page-cheat-sheet)
+
+---
+
+## 1. What Is an Agentic Workflow
+
+### 1.1 The status quo: one-shot generation
+
+Most people today use a large language model (LLM) by prompting it to write an essay on a topic X — from the first word to the last, in one go, without ever using backspace.
+
+- Fact: neither humans nor AI do their best writing when forced into a fully linear order.
+- Yet despite that constraint, LLMs do surprisingly well.
+
+### 1.2 In contrast: an agentic workflow
+
+An agentic workflow looks more like this:
+
+```
+Draft an outline → decide whether web research is needed → research / download pages
+→ write a first draft → read it and see what needs revision or more research → revise → repeat
+```
+
+This resembles how people actually write: **think → research → revise → think again**, iteratively.
+
+![Figure 1: One-shot generation vs. iterative agentic workflow](/articles/andrew-ng-agentic-ai-module1-notes/diagram1_workflow_en.png)
+
+*Figure 1 | Left: one-shot generation — linear output, no going back. Right: an agentic workflow — outline → research → draft → reflect → revise, in a loop.*
+
+> **Core definition**: An agentic AI workflow is a process in which an LLM-based application executes **multiple steps** to complete a task.
+> It takes longer, but delivers a much better work product.
+
+### 1.3 Components in a workflow
+
+For essay writing, each step can be handled by a different component:
+
+| Step | Handled by |
+|---|---|
+| Draft the outline | LLM |
+| Decide search terms / call the search API | LLM |
+| Write the first draft | LLM (fed the downloaded pages) |
+| Reflect and decide what needs revision | A second LLM |
+| Verify key facts | **Human in the loop** (optional) |
+| Revise the draft | LLM |
+
+### 1.4 The key skill: task decomposition
+
+One of the most important skills taught in this course: break a complex task like "write an essay" into **smaller steps** so the workflow can execute them one at a time.
+
+- The challenge: both decompose the task AND build components that execute each step well.
+- This ability determines whether you can build agentic workflows for a wide range of applications.
+
+### 1.5 Running example: a research agent
+
+Throughout the course you build a research agent alongside Andrew. Given a topic (e.g. "how to build a new rocket company to compete with SpaceX"), it:
+
+```
+plans the research → calls a search engine to download pages → synthesizes and ranks findings
+→ drafts an outline → an editor agent reviews coherence → produces a full Markdown report
+```
+
+- Compared with directly prompting an LLM, it finds and downloads multiple sources and thinks deeply, producing a more thoughtful report.
+- Andrew has built many specialized research agents — legal/compliance documents, healthcare, business product research — so these ideas have direct practical value.
+
+---
+
+## 2. Degree of Autonomy
+
+### 2.1 Why use the word "agentic"
+
+The AI community debated endlessly about "what counts as an agent" — someone claims they built an agent, others say it isn't a real one.
+
+Andrew's view: this binary debate is unnecessary. He uses **agentic** as an **adjective** — acknowledging systems can be agentic to different degrees — so we can focus on building rather than arguing over definitions.
+
+### 2.2 Less vs. more autonomous
+
+| Dimension | Less autonomous | More autonomous |
+|---|---|---|
+| Step sequence | Pre-coded by the programmer, fully deterministic | LLM decides the steps and their order |
+| Tool calls | Hard-coded by humans | LLM chooses whether / how to call |
+| Where autonomy shows | Mostly in the text the LLM generates | In decisions, tool choice, even writing new functions/tools |
+| Traits | Reliable, controllable, widely deployed | Harder to control, less predictable, research frontier |
+
+**In between** are semi-autonomous agents: they make some decisions and choose tools, but tools are mostly predefined.
+
+### 2.3 Notation used in this course (how to read the diagrams)
+
+| Color | Meaning |
+|---|---|
+| 🔴 Red | User input (a query, an input document) |
+| ⚪ Gray box | A call to an LLM |
+| 🟢 Green box | Another piece of software performing an action (search API, code that fetches a page) |
+
+### 2.4 Where applications sit on the spectrum
+
+- **Low-autonomy end**: many valuable applications already built by businesses today (clear process, reliable).
+- **High-autonomy end**: still under active research, harder to control and less predictable.
+
+---
+
+## 3. Benefits of Agentic AI
+
+### 3.1 Three main benefits
+
+1. **Do what was previously impossible** (the biggest benefit): tackle complex tasks effectively that were out of reach.
+2. **Parallelism**: do certain things much faster than a human.
+3. **Modularity**: combine the best components from different places into an effective workflow.
+
+### 3.2 Performance: agentic vs. non-agentic
+
+Data from a coding benchmark (HumanEval):
+
+| Configuration | Accuracy |
+|---|---|
+| GPT-3.5, direct generation (non-agentic) | 40% |
+| GPT-4, direct generation (non-agentic) | 67% |
+| GPT-3.5 + agentic workflow (write code → reflect → improve) | Much higher |
+| GPT-4 + agentic workflow | Even better |
+
+> **Key insight**: the jump from GPT-3.5 to GPT-4 is large, but wrapping GPT-3.5 in an agentic workflow yields an even larger gain.
+> Even with today's best models, an agentic workflow gives noticeably better performance.
+
+### 3.3 Parallelism: faster than a human on some tasks
+
+Writing an essay about black holes:
+
+- A human must read 9 web pages **sequentially**, one at a time.
+- An agent runs 3 LLMs **in parallel** to generate search terms → downloads all 9 pages **in parallel** → feeds everything to an LLM to write.
+
+Though slower than pure one-shot generation, parallelism makes it much faster than a single human on such tasks.
+
+### 3.4 Modularity: add, swap tools and models
+
+| Swappable item | Options |
+|---|---|
+| Web search engine | Google (via server), Bing, DuckDuckGo, Tavily, u.com |
+| Search type | General web search → news search (for the latest breakthroughs) |
+| LLM and provider | Try different models/providers at different steps and pick the best |
+
+---
+
+## 4. Representative Applications
+
+Ordered from easier to harder — the pattern is clear: **the clearer the process, the easier; the less predictable the steps, the harder**.
+
+### 4.1 Invoice processing (easier: clear process)
+
+```
+Input invoice → PDF-to-text API → LLM checks: is this actually an invoice?
+→ if yes: extract fields (biller, address, amount due, due date) → call a tool to update the database
+→ if no: ignore
+```
+
+A clear process to follow makes reliable step-by-step execution straightforward.
+
+### 4.2 Customer order inquiries (medium)
+
+```
+Receive email → LLM extracts key info (who ordered, what they ordered, order number)
+→ call a function to query the orders database → LLM drafts a reply
+→ a "request review" tool queues it for human review → send after approval
+```
+
+Already built and deployed in many businesses. The human-review step reduces risk.
+
+### 4.3 Customer service agent (harder: steps must be planned)
+
+Must answer **any** question a customer asks, so steps can't be pre-determined:
+
+- "Do you have black or blue jeans?" → requires **planning** multiple database queries (check black inventory, then blue, then respond).
+- "I'd like to return the beach towel I bought" → verify the purchase → check the return policy (within 30 days, unused) → if allowed, issue a return packing slip and mark the record "return pending".
+
+The LLM must **plan the sequence** of queries itself — more challenging and less predictable.
+
+### 4.4 Computer use (hardest: controlling a browser)
+
+An agent autonomously uses a web browser for complex tasks (e.g. check seat availability on two United flights):
+
+- Clicks page elements, fills text fields, reasons about what to do next; when blocked on United, it pivots to Google Flights and back.
+- **Current limitations**: slow-loading pages confuse the agent; many pages are beyond its ability to parse accurately.
+- Verdict: exciting frontier, but **not yet reliable enough for mission-critical applications**.
+
+### 4.5 What makes a task easy or hard
+
+| Easier | Harder |
+|---|---|
+| Clear step-by-step process / existing SOP | Steps unknown in advance, must plan on the fly |
+| Text-only assets (LLMs are built for text) | Rich multimodal inputs (sound, vision, audio) |
+| Step-by-step and reliable | Unpredictable and less reliable |
+
+---
+
+## 5. The Key Skill: Task Decomposition
+
+### 5.1 Evolving a research agent's essay workflow
+
+The best example of decomposition + iteration:
+
+```
+v0: Direct generation (one step) → not good enough, too shallow
+   ↓ decompose
+v1: Outline → generate search terms & search → write essay from results (three steps)
+   ↓ still not good enough — the essay feels "disjointed" (start/middle/end inconsistent)
+   ↓ further decompose the "write essay" step
+v2: Write first draft → critique it → revise the draft → …continue iterating
+```
+
+![Figure 2: Iterative evolution of task decomposition](/articles/andrew-ng-agentic-ai-module1-notes/diagram2_decomposition_en.png)
+
+*Figure 2 | From v0 direct generation, to v1 split into three steps, to v2 adding a critique-and-revise loop.*
+
+> Andrew's experience: he once built a research agent whose output felt disjointed — the beginning didn't match the middle or the end. The fix was to mimic a human: write a draft, read it over, then revise.
+
+**The question to keep asking while decomposing**:
+
+> Can this step be done by an **LLM**, or by a short piece of code, a function call, or a tool?
+> If not: how would I as a human do it? Can it be **broken down further** until it can be implemented with an LLM or a tool?
+
+### 5.2 Two more decomposition examples
+
+**Customer order inquiries (three steps)**
+
+| Step | Done by |
+|---|---|
+| 1. Extract key info (sender, what was ordered, order number) | LLM |
+| 2. Find customer records (generate DB queries) | LLM + function call |
+| 3. Write and send the response | LLM + email-sending API |
+
+**Invoice processing (two steps)**: after PDF-to-text → ① extract the required information; ② call a function to update the database record.
+
+### 5.3 The building blocks
+
+| Block | What it does |
+|---|---|
+| LLMs / large multimodal models | Generate text, decide what to call, extract information |
+| Specialized AI models | PDF-to-text, text-to-speech, image analysis, etc. |
+| Software tools / APIs | Web search, real-time weather, send email, check calendar |
+| Retrieval tools / RAG | Pull data from a database or find relevant text in a large corpus |
+| Code execution | Let the LLM write code and run it on your machine for a wide range of tasks |
+
+> Much of building a workflow is: **look at the work a person or business does → sequence these building blocks to carry it out**.
+> Knowing what blocks are available lets you better envision what you can build.
+
+### 5.4 Iteration is the norm
+
+In practice you build an initial workflow, then iterate and improve it many times until it reaches the performance you want. The skill that drives this improvement is the next section: **evals**.
+
+---
+
+## 6. Evals and Error Analysis
+
+### 6.1 The core idea
+
+> The single biggest predictor of whether someone builds agentic workflows well is whether they drive a **disciplined evaluation process**.
+
+The difficulty: it's very hard to know in advance what will go wrong.
+
+**Best practice**: build it first → inspect the outputs and manually look for things you wish it did better → then design evals and improvements.
+
+### 6.2 Objective criteria: write code
+
+Example: the agent keeps mentioning competitors ("we're much better than ComproCo", "unlike RivalCo, we make returns easy").
+
+- This is an **objective metric**: either mentioned or not.
+- Approach: keep a named list of competitors, write code to count how often outputs mention them (as an absolute number or fraction of responses).
+
+### 6.3 Subjective criteria: LLM as judge
+
+LLM output is free text; many criteria (e.g. essay quality) can't be reduced to a black-and-white code check.
+
+Approach: use a second LLM as a judge — prompt it to "assign this essay a quality score from 1 to 5". Generate several reports and watch the scores rise as you improve the agent.
+
+> Caveat: Andrew notes LLMs are **not very good** at 1–5 scale ratings and rarely uses this technique himself. Later modules cover better scoring techniques; the 1–5 scale is fine as a first cut.
+
+### 6.4 Two types of evals + error analysis
+
+| Type | Measures |
+|---|---|
+| End-to-end eval | Output quality of the entire agent |
+| Component-level eval | Output quality of a single step in the workflow |
+
+- Both are useful for driving different parts of the development process.
+- **Error analysis**: examine intermediate outputs (traces) to see where the system falls short and find opportunities to improve.
+- Evals + error analysis are a key skill, covered in depth in **Module 4**.
+
+---
+
+## 7. Four Design Patterns
+
+Building a workflow means assembling building blocks using a design pattern. Andrew identifies four key patterns:
+
+![Figure 3: Four design patterns](/articles/andrew-ng-agentic-ai-module1-notes/diagram3_patterns_en.png)
+
+*Figure 3 | Reflection, Tool Use, Planning, and Multi-Agent Collaboration — four core patterns for assembling building blocks into a workflow.*
+
+### 7.1 Reflection
+
+Ask the LLM to examine and improve its own output.
+
+```
+LLM writes code → prompt it to check correctness, style and efficiency and give constructive criticism
+→ feed the critique back → produces a better version
+```
+
+- Combining with tools (run the code, see error messages) makes iteration stronger.
+- You can also use a separate **critic agent** (an LLM prompted with a critic persona) that iterates with the generator — a precursor to multi-agent workflows.
+- Caveat: not magic — it doesn't make everything work 100% of the time — but it often gives a nice performance bump.
+- Covered in depth in **Module 2** — surprisingly simple to implement.
+
+### 7.2 Tool Use
+
+Give LLMs functions they can call to get work done:
+
+| Scenario | Tool |
+|---|---|
+| "Best coffee maker according to reviewers?" | Web search → find much better answers |
+| "What's $100 at compound interest worth at the end?" | Code execution → write and run code to compute |
+| Various tasks | Math/data analysis, web & database retrieval, email/calendar and other productivity apps, image processing… |
+
+> The ability to **decide which tool to use (which function to call)** lets the model get a lot more done. Covered in Module 3.
+
+### 7.3 Planning
+
+Let the LLM decide the sequence of actions, instead of the developer hard-coding it.
+
+Example (from the HuggingGPT paper): "Generate an image of a girl reading a book, in the same pose as the boy in this image, then describe the new image in your voice":
+
+```
+pose-detection model (find the boy's pose) → pose-to-image generation (girl image)
+→ image-to-text → text-to-speech
+```
+
+- Planning = the LLM decides the sequence of API calls and their correct order.
+- Today: harder to control and somewhat experimental, but can produce delightful results.
+
+### 7.4 Multi-Agent Collaboration
+
+Just as a human manager hires a team for a complex project, have multiple agents with different roles work together.
+
+| Example | Roles |
+|---|---|
+| ChatDev (Chen Qian et al.) | CEO, programmer, tester, designer… collaborating like a virtual software company |
+| Write a marketing brochure | Researcher agent (online research) + marketer agent (copy) + editor agent (polish) |
+
+- Harder to control (you don't always know what agents will do), but research shows better outcomes on many complex tasks, including writing biographies and choosing chess moves. Covered later in the course.
+
+---
+
+## 8. One-Page Cheat Sheet
+
+| Keyword | In one line |
+|---|---|
+| Agentic workflow | LLM executes multiple steps — slower, much better quality |
+| Key skill | Task decomposition + iterative improvement |
+| Autonomy | An adjective, not binary; from linear hard-coding to LLM-driven decisions |
+| Biggest benefit | Do what was impossible; plus parallelism and modularity |
+| Key insight | Old model + agentic workflow > new model with direct generation |
+| Decomposition mantra | For each step: can an LLM or a tool do it? If not, split again |
+| Evals | The biggest predictor; build first then find problems; code for objective, LLM judge for subjective |
+| Four patterns | Reflection, Tool Use, Planning, Multi-Agent Collaboration |
+| Difficulty | Clear process + text-only → easy; unknown steps + multimodal → hard |
+
+> The three hand-drawn flowcharts are embedded in the corresponding sections above; editable source files (`.excalidraw` / `.svg`) are in the `flowcharts/` folder alongside this file.
