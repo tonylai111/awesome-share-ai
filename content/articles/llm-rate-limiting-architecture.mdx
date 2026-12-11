@@ -23,7 +23,6 @@ readingMinutes: 10
 
 答案，就藏在下面这 4 个大家亲历过的真实“名场面”里。
 
----
 
 ## 一、先看 4 个真实“名场面”：顶级大模型为什么也会被流量打穿？
 
@@ -59,7 +58,6 @@ readingMinutes: 10
 
 ![Claude 官方状态页截图：Claude API 90 天真实可用性与多次黄/红故障降级记录](/articles/llm-rate-limiting-architecture/evidence_anthropic_status.png)
 
----
 
 ## 二、揭开底层本质：为什么大模型限流比传统网站难十倍？
 
@@ -78,7 +76,6 @@ readingMinutes: 10
 - **收银记账机**：怎么在事前不知长度的情况下算账、防超卖；
 - **防爆阀与调度台**：高峰挤爆、上游断货或用户跑单时怎么保命。
 
----
 
 ## 三、全局骨架：把 27 个模块收拢成一台“四层机器”
 
@@ -95,7 +92,6 @@ readingMinutes: 10
 | **3. 调度路由与容错层** | 领位发号 + 分配给不同厨房 + 断货时换备选 | 有界公平排队、过载主动弃载、上游限流时合规降级与错峰重试 | 无限排队会拖死内存和延迟；盲目重试会引发重试风暴和双倍扣费 |
 | **4. 流式执行与结算层** | 服务员全程盯桌 + 跑单喊停火 + 吃完退押金 | 流式期间死守并发槽位，断连立刻喊停上游，结束后多退少补并异步记账 | 首包返回就释放槽位会撑爆 GPU；不向上游发取消信号会白烧算力 |
 
----
 
 ## 四、顺着四层往深拆：每一层如何接住开篇的 4 类事故？
 
@@ -190,7 +186,6 @@ readingMinutes: 10
 - **Worker 崩溃**：靠并发租约 TTL 自动回收槽位；
 - **流式传输中途断开**：**回应开篇 Claude 的 `200 OK` 暗雷**——绝不能只看初始 HTTP 状态码，必须在流式层捕获中途错误事件并标记为未完成。
 
----
 
 ## 五、让静态框架“跑”起来：一个请求的完整端到端演练
 
@@ -201,7 +196,6 @@ readingMinutes: 10
 
 看完这条时间线，你会发现整套架构里没有任何一个零件是多余的——它们环环相扣，从进门那一毫秒一直看护到最后一个字吐完、退回多余押金为止。
 
----
 
 ## 六、穿透细节：可以带走的 5 条底层架构不变量
 
@@ -213,7 +207,6 @@ readingMinutes: 10
 4. **把故障当成一等公民，而不是事后补丁**：配额库宕机、上游 429/529、流式中途断开、用量丢失、客户端超时，每一条异常路径都必须有明确契约。
 5. **资源生命周期必须对齐真实物理占用**：并发槽位对齐的是 GPU 在算（不是首包返回），取消信号必须透传到真正干活的推理后端。
 
----
 
 ## 七、留给你的 3 个架构思考题
 
@@ -235,7 +228,6 @@ readingMinutes: 10
 
 The answers are hiding in 4 real-world incidents many of us experienced firsthand.
 
----
 
 ## 1. Four Real-World Outages: Why Even Top LLM Teams Get Overwhelmed
 
@@ -272,7 +264,6 @@ Check [Claude's official status page (status.claude.com)](https://status.claude.
 
 ![Claude official status page screenshot showing 90-day API uptime and degradation/outage incidents](/articles/llm-rate-limiting-architecture/evidence_anthropic_status.png)
 
----
 
 ## 2. The Core Difference: Why LLM Rate Limiting Is 10x Harder
 
@@ -291,7 +282,6 @@ The cleanest way to understand the system is through **three lenses on the same 
 - **The Cash Register**: How to meter, reserve, and reconcile when output length is unknown upfront;
 - **The Relief Valve & Dispatcher**: How to survive traffic spikes, upstream saturation, and mid-stream disconnects.
 
----
 
 ## 3. Global Skeleton: Collapsing 27 Modules into a 4-Layer Machine
 
@@ -308,7 +298,6 @@ Keep each layer's mission in mind and none of the downstream details will feel o
 | **3. Scheduling, Routing & Fault Tolerance** | Issue bounded waitlist tickets + pick kitchens + failover | Bounded fair queuing, proactive load shedding, compliant failover & jittered retries | Unbounded queues blow up memory & latency; naive retries cause retry storms and double billing |
 | **4. Streaming Execution & Settlement** | Watch the table + yell "stop cooking" on walkout + refund hold | Hold concurrency slot for full stream, propagate cancellation, reconcile & bill asynchronously | Releasing on first token melts GPUs; skipping upstream cancellation burns compute for nobody |
 
----
 
 ## 4. Deep Dive Across the 4 Layers: Answering All 4 Incidents
 
@@ -403,7 +392,6 @@ Production systems never assume dependencies stay healthy; every failure path ge
 - **Worker crash**: Reclaim concurrency slots via TTL leases;
 - **Mid-stream failure**: **Answering Claude's `200 OK` trap**—never judge success solely by the initial HTTP status; inspect SSE frames for mid-stream error events and mark the response incomplete.
 
----
 
 ## 5. Putting It in Motion: End-to-End Walkthrough of a Single Request
 
@@ -414,7 +402,6 @@ To see all four layers working together, trace one concrete call:
 
 Walk down that timeline and you will see that not a single component is ornamental—every step protects the system from the millisecond the request enters until the final token lands and unused budget is refunded.
 
----
 
 ## 6. Five Architecture Invariants to Take With You
 
@@ -426,7 +413,6 @@ Whether you are building an AI gateway from scratch or evaluating a managed clou
 4. **First-Class Failure Contracts**: Quota store outages, upstream `429`/`529`, mid-stream drops, missing usage metadata, and client timeouts must each have explicit, tested behavior.
 5. **Align Resource Lifecycles to Physical Consumption**: Concurrency slots track active GPU compute (not first-token arrival), and cancellation must propagate all the way to the inference engine.
 
----
 
 ## 7. Three Architecture Questions to Test Your Understanding
 
