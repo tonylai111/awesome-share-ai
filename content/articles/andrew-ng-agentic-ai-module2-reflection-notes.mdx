@@ -1,0 +1,508 @@
+---
+title:
+  zh: "20261213- Andrew Ng《Agentic AI》Module 2 学习笔记：反思设计模式"
+  en: "20261213 - Andrew Ng Agentic AI Module 2 Notes: The Reflection Design Pattern"
+description:
+  zh: "Andrew Ng《Agentic AI》课程模块二学习笔记。讲透反思设计模式：反思循环、反思 vs 零样本、多模态图表反思、客观/主观评估方法（SQL 87%→95%）、外部反馈三例，配三张手绘流程图。"
+  en: "Study notes for Module 2 of Andrew Ng's Agentic AI course: the reflection design pattern, reflection vs. zero-shot, multimodal chart reflection, objective/subjective evaluation (SQL 87% to 95%), and three external-feedback examples, with three hand-drawn diagrams."
+date: "2026-12-13"
+tags: [agentic-ai, andrew-ng, reflection, learning-notes]
+category: ai
+readingMinutes: 15
+---
+
+<<<zh>>>
+
+> 整理自飞书文档《20261213- Andrew Ng《Agentic AI》-Module 2学习笔记》——Andrew Ng《Agentic AI》短期课程 Module 2 的全部视频字幕。原文为中英逐段对照 + 时间戳，本整理版去除时间戳、合并口语重复，按 6 个主题重新组织，完整保留全部知识点与关键数据。
+
+## 目录
+
+1. [模块总览：反思是什么](#1-模块总览反思是什么)
+2. [反思 vs 零样本：为什么更好](#2-反思-vs-零样本为什么更好)
+3. [反思的应用场景与提示词写法](#3-反思的应用场景与提示词写法)
+4. [多模态反思：让图表自己变好看](#4-多模态反思让图表自己变好看)
+5. [如何评估反思是否真的有效](#5-如何评估反思是否真的有效)
+6. [外部反馈：让反思实力大增的关键](#6-外部反馈让反思实力大增的关键)
+7. [一图速览](#7-一图速览)
+
+
+## 1. 模块总览：反思是什么
+
+### 1.1 核心概念：像人一样审视自己的输出并改进
+
+反思（Reflection）设计模式是 Andrew 在大量应用中反复使用的模式，而且**实现起来出奇地简单**。
+
+它的灵感来自人类行为：人写出东西后会回头审视、发现问题并改进。LLM 也能做同样的事——让模型审视自己的输出，然后写得更好。
+
+### 1.2 最小示例：改一封邮件
+
+假设快速打了一封邀请 Tommy 吃饭的邮件，初稿可能不够好：
+
+- 日期写得含糊（"下个月哪天有空"不明确）
+- 有拼写错误
+- 忘了签名
+
+人读一遍会改成更具体的版本："嘿 Tommy，5 号到 7 号你有空一起吃晚饭吗？"
+
+LLM 的反思流程完全对应：
+
+```
+提示 LLM 写邮件 → 得到邮件 v1
+      → 用不同提示词让 LLM（可同一个模型）反思 v1、改进
+      → 得到邮件 v2（最终输出）
+```
+
+这里 Andrew **硬编码**了这个两步工作流：提示一次写初稿，再提示一次反思改进。
+
+![图 1：反思核心循环](/articles/andrew-ng-agentic-ai-module2-reflection-notes/d1_reflection_loop.png)
+
+*图 1｜初稿 v1 → LLM 反思评审 → 改进稿 v2；注入外部反馈（执行结果/报错/搜索/字数）时反思效果大增，并可再迭代一轮。*
+
+### 1.3 推广到代码：谁能反思，用什么模型反思
+
+同样的过程适用于代码：让 LLM 写代码 v1 → 传给同一个或另一个 LLM 检查 Bug、改进 → 得到代码 v2。
+
+关键洞察：
+
+- **不同模型有不同优势**，初稿和反思可以用不同模型。
+- **推理模型（reasoning model，也叫思考模型）特别擅长找 Bug**。所以一种实用搭配是：用直接生成写初稿，再用推理模型查错改进。
+
+### 1.4 反思不是魔法：外部信息才有大提升
+
+Andrew 特别强调两点，避免神化反思：
+
+1. **反思不能保证 100% 正确**，通常只是带来"一定程度的性能提升"（a modest bump）。
+2. **真正 powerful 的反思，是能引入新信息**——即来自 LLM 之外的外部反馈。
+
+最典型的例子就是代码：运行代码，看输出和错误信息。把语法错误、报错日志作为额外输入喂回 LLM，让它带着这些具体信息去反思，得到的代码 v2 会好得多。
+
+> **本模块最重要的一条设计原则**：只要反思能获取到额外的外部信息，它就变得强大得多。
+
+
+## 2. 反思 vs 零样本：为什么更好
+
+### 2.1 术语澄清：零样本 / 单样本 / 少样本
+
+直接生成（给一条指令，让 LLM 一次生成答案就结束）也叫**零样本提示（zero-shot prompting）**：
+
+- 零样本（zero-shot）：提示词里**不含**任何输出示例。
+- 单样本（one-shot）：提示词里给 1 个输入-输出示例。
+- 双样本（two-shot）/ 少样本（few-shot）：给 2 个 / 若干个示例。
+
+Andrew 说不必纠结术语，重点是：这些都是"一次生成、不给示例"的直接生成方式。
+
+### 2.2 研究结论：反思普遍优于直接生成
+
+多项研究表明，在各类任务上，反思都能提升直接生成的表现。
+
+经典证据是 **Madaan 等人的研究论文**中的对比图：
+
+- 图中成对出现的浅色柱 + 深色柱：浅色 = 零样本，深色 = **同一个模型**加反思。
+- 蓝、绿、红三色 = 不同模型（如 GPT-3.5、GPT-4）做的实验。
+- 结论：很多应用里，带反思的深色柱明显高出浅色柱一截。
+- 但 Andrew 提醒：具体效果**因你的应用而异**，不能照搬。
+
+
+## 3. 反思的应用场景与提示词写法
+
+### 3.1 反思特别有用的场景
+
+| 场景 | 反思能做什么 | 效果说明 |
+|---|---|---|
+| 结构化数据（HTML 表格、JSON） | 用反思提示词校验格式 | 基础 HTML 帮助不大（LLM 已很擅长）；**复杂嵌套 JSON 更容易查出 Bug** |
+| 指令步骤（如"如何泡好茶"） | 检查步骤的连贯性与完整性 | LLM 常漏步骤，反思能补上 |
+| 域名生成 | 检查是否易发音、有无负面含义 | Andrew 团队在 AI Fund 就用它给初创公司想域名 |
+| 邮件优化 | 检查语气、核实事实与承诺 | 前提是先把事实、日期等喂进 LLM 上下文 |
+
+### 3.2 两个真实反思提示词示例
+
+**域名 brainstorm 的反思提示词：**
+
+> 审阅你建议的这些域名；检查每个名字是否容易发音；检查每个名字在英语或其他语言里是否可能有负面含义；最后只输出满足这些标准的简短名单。
+
+**邮件优化的反思提示词：**
+
+> 审阅邮件初稿；检查语气；核实所有事实陈述与承诺是否准确（这些事实、日期已作为上下文提供）；根据发现的问题写出下一版邮件草稿。
+
+### 3.3 写反思提示词的技巧
+
+1. **明确要求"审阅/反思初稿"**——把意图说清楚。
+2. **给出清晰的标准**——如"域名易发音、无负面含义"，"邮件检查语气、核实事实"。标准越具体，越能引导 LLM 针对你在乎的点做评审。
+3. **多读别人写的提示词**——Andrew 的自学方法：下载开源软件，专门去找并阅读作者写的高质量提示词。
+
+
+## 4. 多模态反思：让图表自己变好看
+
+### 4.1 案例：咖啡销量图表生成
+
+这是本模块编程实验（coding lab）里的图表生成工作流，反思能显著提升图表质量。
+
+任务：用咖啡机销售数据（拿铁、热巧克力、卡布奇诺等饮品的销量与价格），生成对比 **2024 vs 2025 年第一季度（Q1）**咖啡销量的图表。
+
+### 4.2 反思如何让图表变好
+
+```
+LLM 读 CSV 数据 → 写 Python 代码（v1）→ 运行 → 堆叠柱状图（不好看、难读）
+      → 把 v1 代码 + 生成的图一起喂给多模态模型（能看图）
+      → 让它评审图像、提出更好的可视化、改代码
+      → 常规柱状图（清晰区分两年销量，更美观）
+```
+
+关键点：**多模态 LLM 能进行视觉推理**——它真的能"看"这张图，从视觉上找出改进方向。
+
+### 4.3 模型选择与反思提示词
+
+- 初稿和反思可以用不同模型（Andrew 举例用 GPT-4o/GPT-5 之类生成初始代码）。
+- 反思提示词示例：让 LLM 扮演**专业数据分析师**提供建设性反馈 → 给它 v1 代码、生成内容、计算历史 → 按具体标准评审 → 写新代码。
+- 给出具体标准（**可读性、清晰度、完整性**）能帮 LLM 明确该做什么。
+- **推理模型做反思有时比非推理模型更好**——这是可以切换尝试的配置项。
+
+
+## 5. 如何评估反思是否真的有效
+
+![图 2：评估方法决策](/articles/andrew-ng-agentic-ai-module2-reflection-notes/d2_eval_decision.png)
+
+*图 2｜有客观标准用基于代码的评估（SQL 案例 87%→95%）；主观任务用 LLM 裁判 + 评分量规二元打分。*
+
+### 5.1 为什么必须评估
+
+反思通常会提升性能，但**决定保留它之前要核对提升幅度**——因为多执行一步会让系统变慢。
+
+### 5.2 客观评估：SQL 查询案例
+
+场景：经营零售店，用户提问如"哪种颜色的产品总销售额最高？"让 LLM 生成 SQL 查询取数回答。
+
+```
+用户问题 → LLM 生成 SQL v1 →（第二个 LLM 反思改进）→ 执行查询 → LLM 回答
+```
+
+评估方法：
+
+1. 收集 10–15 个问题 + **标准答案**（如"2025 年 5 月售出多少件"、"库存里最贵的商品"、"店里有几种款式"）。
+2. 分别跑"无反思"和"有反思"两种工作流，统计正确率。
+
+**关键数据：无反思答对 87%，有反思答对 95%** —— 反思显著提升了查询质量。
+
+有了 eval 后，开发者可以快速改反思提示词（如加一句"让查询更快/更清晰"）、改初始提示词，再跑一遍看正确率变化，系统性选出最好的提示词。
+
+### 5.3 主观评估：LLM 作为裁判的坑
+
+图表"哪个更好"是主观标准，这时常用 **LLM 作为裁判（LLM as a judge）**。但 Andrew 指出直接比较有两个大坑：
+
+- **直接问"哪张图更好"效果不好**——答案对提示词措辞敏感，排名与人类专家判断不太吻合。
+- **位置偏差（position bias）**：很多 LLM 更倾向选第一个选项——无论你把哪个放前面，它都说第一个更好（多数模型偏好第一位）。
+
+### 5.4 更好的办法：评分量规 + 二元打分
+
+**用 rubric（评分量规）打分**，比"两两比较"更一致：
+
+- 给 LLM 单张图 + 一份质量量规，如：图表有清晰标题？有坐标轴标签？图表类型合适？……
+- **不要用 1–5 分打分**（LLM 在这个尺度上校准不好）。
+- 改用**二元标准**（每项 0 或 1），如 5 个二元标准相加得 1–5 分，10 个得 1–10 分——结果更稳定一致。
+
+这样收集 10–15 个查询、无反思/有反思各生成一张图、用量规打分，就能判断反思是否真的让图变好；之后改提示词也能重跑 eval 看得分变化。
+
+### 5.5 评估方法选择
+
+| 任务类型 | 推荐评估方式 |
+|---|---|
+| 有客观标准（如查询答案 1301 件、非对即错） | **基于代码的评估**——建立标准答案库，写脚本算正确率，最省心 |
+| 主观任务（如图表美观度） | **LLM 作为裁判**——但要多花功夫调优量规，才能校准、可靠 |
+
+> 做好评估对高效构建智能体工作流至关重要。
+
+
+## 6. 外部反馈：让反思实力大增的关键
+
+### 6.1 性能曲线的启示
+
+本模块最后一个视频，Andrew 把反思的价值放到"长期调提示词"的视角里讲：
+
+- **纯零样本提示词工程**：性能先随调优上升，之后进入平台期（plateau），再怎么调也难提升。
+- **早点引入反思**：能给性能一个 bump（可能小可能大，但增加复杂度），再调反思提示词，曲线更高。
+- **引入外部反馈**：让新信息来源不只是"LLM 反复反思同样的信息"，而是真正的外部新信息——性能能再上一个台阶。
+
+> 当你发现提示词工程收益递减（调了很多、提升很少）时，就该考虑反思；更好的做法是引入外部反馈，把趋于平缓的曲线拉到更高的上升轨道。
+
+![图 3：性能三层递进](/articles/andrew-ng-agentic-ai-module2-reflection-notes/d3_performance_curve.png)
+
+*图 3｜零样本提示进入平台期 → 早点引入反思获得 bump → 再引入外部反馈，把性能曲线拉到更高轨迹。*
+
+### 6.2 三个外部反馈实例
+
+除了"运行代码拿报错"这个已讲过的例子，Andrew 又给了三个：
+
+| 场景 | 外部信息从哪来 | 怎么反馈给反思 |
+|---|---|---|
+| 邮件提到竞品名 | 写工具用**正则表达式**匹配搜索竞品名 | 找到就作为批评意见喂回 LLM，让它重写时不提竞品 |
+| 事实核查文章 | **网络搜索**可信来源 | 例：研究 agent 说"泰姬陵建于 1648 年"——其实 1631 年始建、1648 年完工。搜出准确片段喂给反思 agent，写出更准确的历史描述 |
+| 文案超字数 | 写**字数统计工具**数确切字数（LLM 不擅长严格遵守字数限制） | 超了就把字数反馈给 LLM 让它重试，更准地命中目标长度 |
+
+**共同套路**：写一段代码去发现初始输出之外的额外事实（竞品名 / 搜索结果 / 确切字数），把这些事实喂给反思 LLM，帮它想清楚怎么改进。
+
+### 6.3 承上启下
+
+反思模块到此结束。Andrew 预告：**下一个模块讲工具使用（Tool Use）**——系统性地让程序调用不同函数，让智能体应用更强大。
+
+
+## 7. 一图速览
+
+> 本章三张手绘流程图见 `flowcharts/` 文件夹（已嵌入对应章节）。
+
+| 维度 | 要点 |
+|---|---|
+| **本质** | 让 LLM 审视自己的输出并改进；像人改草稿，实现简单 |
+| **标准流程** | 初稿 v1 → 反思评审 → 改进 v2（初稿与反思可用不同模型，推理模型擅长查 Bug） |
+| **最强形式** | 反思 + **外部反馈**（执行结果、报错、正则匹配、网络搜索、字数统计） |
+| **代价** | 多一步 → 系统变慢；且不能保证 100% 正确，通常只是 modest bump |
+| **评估-客观** | 有标准答案 → 基于代码的评估（SQL 案例：87% → 95%） |
+| **评估-主观** | 用 LLM 裁判 + rubric 二元打分；警惕位置偏差、避免 1–5 分直接打分 |
+| **收益递减时** | 提示词工程到平台期 → 早引入反思 → 再引入外部反馈，把曲线拉高 |
+| **提示词技巧** | 明确要求反思初稿 + 给清晰评审标准 + 多读别人的高质量提示词 |
+
+<<<en>>>
+
+> Organized from the Feishu doc "20261213- Andrew Ng《Agentic AI》-Module 2学习笔记" — the complete video transcripts of Module 2 of Andrew Ng's *Agentic AI* short course. The source is an English–Chinese line-by-line transcript with timestamps; this version removes timestamps, merges spoken repetition, and restructures the material into 6 topics while preserving every point and key figure.
+
+## Contents
+
+1. [Module overview: what is reflection](#1-module-overview-what-is-reflection)
+2. [Reflection vs. zero-shot: why it's better](#2-reflection-vs-zero-shot-why-its-better)
+3. [Where reflection helps, and how to write reflection prompts](#3-where-reflection-helps-and-how-to-write-reflection-prompts)
+4. [Multimodal reflection: making charts look good on their own](#4-multimodal-reflection-making-charts-look-good-on-their-own)
+5. [How to evaluate whether reflection actually works](#5-how-to-evaluate-whether-reflection-actually-works)
+6. [External feedback: the key to supercharging reflection](#6-external-feedback-the-key-to-supercharging-reflection)
+7. [At a glance](#7-at-a-glance)
+
+
+## 1. Module overview: what is reflection
+
+### 1.1 The core idea: review your own output and improve it, like a human does
+
+The reflection design pattern is something Andrew has used in many applications, and it is surprisingly easy to implement.
+
+It's inspired by human behavior: after writing something, a person rereads it, spots problems, and improves it. An LLM can do the same — you prompt it to reflect on its own output and then write a better version.
+
+### 1.2 Minimal example: revising an email
+
+Imagine you typed a quick email inviting Tommy to dinner. The first draft might have issues:
+
+- The date is vague ("sometime next month" isn't specific about when Tommy is free).
+- There's a typo.
+- You forgot to sign your name.
+
+A person rereads and rewrites it to be specific: "Hey Tommy, are you free for dinner on the 5th to the 7th?"
+
+The LLM reflection flow maps directly:
+
+```
+Prompt an LLM to write the email → get email v1
+      → prompt it (same model, different prompt) to reflect on v1 and improve it
+      → get email v2 (final output)
+```
+
+Here Andrew **hard-codes** this two-step workflow: one prompt for the first draft, a second prompt to reflect and improve.
+
+![Fig 1: Reflection core loop](/articles/andrew-ng-agentic-ai-module2-reflection-notes/d1_reflection_loop_en.png)
+
+*Fig 1 | Draft v1 -> LLM reflection & critique -> improved v2; injecting external feedback (execution results / errors / search / word count) makes reflection far stronger, and it can iterate again.*
+
+### 1.3 Generalizing to code: who reflects, and with which model
+
+The same process applies to code: have an LLM write code v1 → pass it to the same or a different LLM to check for bugs and improve → get code v2.
+
+Key insights:
+
+- **Different models have different strengths**, so you can use different models for the first draft and for reflection.
+- **Reasoning models (also called thinking models) are especially good at finding bugs.** A practical combo: generate the first draft by direct generation, then use a reasoning model to check for bugs.
+
+### 1.4 Reflection isn't magic: external information is what makes it powerful
+
+Andrew emphasizes two points to avoid overhyping reflection:
+
+1. **Reflection doesn't guarantee 100% correctness** — it usually delivers just "a modest bump" in performance.
+2. **Truly powerful reflection introduces new information** — external feedback from outside the LLM.
+
+The clearest example is code: run the code and look at the output and error messages. Feed syntax errors and logs back into the LLM as additional input so it can reflect with concrete information — the resulting v2 is far better.
+
+> **The single most important design principle of this module**: whenever reflection can ingest additional external information, it becomes much more powerful.
+
+
+## 2. Reflection vs. zero-shot: why it's better
+
+### 2.1 Terminology: zero-shot / one-shot / few-shot
+
+Direct generation (give one instruction, let the LLM generate an answer in one go and stop) is also called **zero-shot prompting**:
+
+- Zero-shot: the prompt contains **no** output examples.
+- One-shot: the prompt includes 1 input–output example.
+- Two-shot / few-shot: 2 / several examples.
+
+Andrew says don't get hung up on the terms — the point is that these are all "generate once, no examples" direct-generation approaches.
+
+### 2.2 The research: reflection generally beats direct generation
+
+Multiple studies show that reflection improves on direct generation across a variety of tasks.
+
+The classic evidence is a chart from the research paper by **Madaan and colleagues**:
+
+- Paired light and dark bars: light = zero-shot; dark = **the same model** with reflection.
+- Blue, green, and red = experiments with different models (such as GPT-3.5 and GPT-4).
+- Result: in many applications, the dark (reflection) bars are noticeably higher than the light bars.
+- But Andrew cautions: the effect **varies by application** — don't assume it transfers.
+
+
+## 3. Where reflection helps, and how to write reflection prompts
+
+### 3.1 Use cases where reflection is especially useful
+
+| Scenario | What reflection does | Notes |
+|---|---|---|
+| Structured data (HTML tables, JSON) | Use a reflection prompt to validate formatting | Basic HTML helps little (LLMs are already good at it); **deeply nested JSON is where bugs get caught** |
+| Instruction steps (e.g. "how to brew a perfect cup of tea") | Check coherence and completeness | LLMs often skip steps; reflection catches them |
+| Domain-name generation | Check pronounceability and negative connotations | Andrew's team at AI Fund used it to brainstorm startup names |
+| Email improvement | Check tone, verify facts and promises | Assumes the facts and dates were fed into the LLM's context first |
+
+### 3.2 Two real reflection-prompt examples
+
+**Reflection prompt for domain-name brainstorming:**
+
+> Review the domain names you suggested; check whether each is easy to pronounce; check whether any name could carry a negative meaning in English or other languages; then output a short list of only the names that meet these criteria.
+
+**Reflection prompt for email improvement:**
+
+> Review the first draft of the email; check the tone; verify that all factual statements and promises are accurate (the facts and dates have been provided as context); then, based on any issues you find, write the next draft.
+
+### 3.3 Tips for writing reflection prompts
+
+1. **State clearly that you want a review / reflection of the first draft** — make the intent explicit.
+2. **Give a clear set of criteria** — e.g. "pronounceable, no negative connotation" or "check tone, verify facts." Specific criteria guide the LLM toward what you care about.
+3. **Read lots of other people's prompts** — Andrew's own method: download open-source software and go read the well-crafted prompts the authors wrote.
+
+
+## 4. Multimodal reflection: making charts look good on their own
+
+### 4.1 Case study: coffee-sales chart generation
+
+This is the chart-generation workflow in the module's coding lab, where reflection significantly improves chart quality.
+
+Task: using coffee-machine sales data (volumes and prices for lattes, hot chocolate, cappuccinos, etc.), generate a chart comparing **Q1 coffee sales in 2024 vs. 2025**.
+
+### 4.2 How reflection improves the chart
+
+```
+LLM reads CSV data → writes Python code (v1) → run it → stacked bar chart (ugly, hard to read)
+      → feed v1 code + generated chart into a multimodal model (one that can see images)
+      → ask it to critique the image, propose a better visualization, and update the code
+      → a regular bar chart (clearly separates the two years, more pleasing)
+```
+
+The key point: **multimodal LLMs can use visual reasoning** — they genuinely "look" at the figure and find ways to improve it visually.
+
+### 4.3 Model choice and the reflection prompt
+
+- The first draft and reflection can use different models (Andrew mentions using GPT-4o/GPT-5-class models for the initial code).
+- Example reflection prompt: have the LLM play the role of an **expert data analyst** giving constructive feedback → give it the v1 code, what was generated, and the computational history → ask it to critique against specific criteria → write new code.
+- Specific criteria (**readability, clarity, completeness**) help the LLM know what to do.
+- **A reasoning model can work better than a non-reasoning model for reflection** — another configuration worth toggling.
+
+
+## 5. How to evaluate whether reflection actually works
+
+![Fig 2: Evaluation decision](/articles/andrew-ng-agentic-ai-module2-reflection-notes/d2_eval_decision_en.png)
+
+*Fig 2 | Has ground truth -> code-based evaluation (SQL case: 87% -> 95%); subjective tasks -> LLM judge + rubric with binary scoring.*
+### 5.1 Why you must evaluate
+
+Reflection usually improves performance, but **before committing to keeping it you should check how much**, because the extra step makes the system a bit slower.
+
+### 5.2 Objective eval: the SQL query case
+
+Scenario: you run a retail store; a user asks something like "which product color has the highest total sales?" An LLM generates a SQL query to fetch the answer.
+
+```
+User question → LLM writes SQL v1 → (second LLM reflects and improves it) → run query → LLM answers
+```
+
+Evaluation method:
+
+1. Collect 10–15 questions plus **ground-truth answers** (e.g. "how many items sold in May 2025?", "most expensive item in inventory", "how many styles in my store?").
+2. Run the workflow both "without reflection" and "with reflection," and measure accuracy.
+
+**Key figure: 87% correct without reflection, 95% with reflection** — reflection meaningfully improved query quality.
+
+With an eval in place, developers can quickly rewrite the reflection prompt (e.g. add "make the query run faster or clearer"), change the initial prompt, rerun, and measure accuracy — systematically picking the best prompt.
+
+### 5.3 Subjective evaluation: the pitfalls of LLM-as-a-judge
+
+"Which chart is better" is subjective, so people often use an **LLM as a judge**. Andrew flags two big problems with directly comparing:
+
+- **Simply asking "which image is better" doesn't work well** — answers are sensitive to prompt wording and the ranking often doesn't match human expert judgment.
+- **Position bias**: many LLMs favor the first option — whichever one you put first, they tend to say the first is better (most models prefer the first position).
+
+### 5.4 A better approach: rubric + binary scoring
+
+**Use a rubric**, which is more consistent than pairwise comparison:
+
+- Give the LLM a single image plus a quality rubric, e.g.: clear title? axis labels present? appropriate chart type?
+- **Don't ask for a 1–5 score** — LLMs are poorly calibrated on that scale.
+- Use **binary criteria** instead (each 0 or 1): sum 5 binary criteria for a 1–5 score, or 10 for a 1–10 score — much more consistent.
+
+Collect 10–15 queries, generate one chart each with and without reflection, and score with the rubric to judge whether reflection truly improved the charts. After changing prompts you can re-run the eval and compare scores.
+
+### 5.5 Choosing an evaluation method
+
+| Task type | Recommended evaluation |
+|---|---|
+| Objective criteria (e.g. query answer is 1,301 items, right or wrong) | **Code-based evaluation** — build a ground-truth set, script the accuracy check; simplest |
+| Subjective tasks (e.g. chart aesthetics) | **LLM as judge** — but requires more tuning of the rubric to be well-calibrated and reliable |
+
+> Doing evaluation well is essential to building effective agentic workflows.
+
+
+## 6. External feedback: the key to supercharging reflection
+
+### 6.1 The performance-curve insight
+
+In the module's final video, Andrew frames reflection in terms of long-term prompt tuning:
+
+- **Pure zero-shot prompt engineering**: performance rises as you tune, then plateaus — further tweaks barely help.
+- **Introducing reflection earlier**: gives a performance bump (small or large, but adds complexity), and tuning the reflection prompt lifts the curve further.
+- **Introducing external feedback**: the new information is no longer just "the LLM reflecting on the same information," but genuinely new external data — performance climbs to a higher level.
+
+> When prompt engineering hits diminishing returns (lots of tuning, little gain), consider reflection — and better still, external feedback, to pull the flattening curve onto a higher improvement trajectory.
+
+![Fig 3: Three-stage performance](/articles/andrew-ng-agentic-ai-module2-reflection-notes/d3_performance_curve_en.png)
+
+*Fig 3 | Zero-shot prompting plateaus -> add reflection early for a bump -> add external feedback to lift the curve onto a higher trajectory.*
+### 6.2 Three external-feedback examples
+
+Besides "run the code and read the errors" (already covered), Andrew gives three more:
+
+| Scenario | Where the external info comes from | How it's fed back |
+|---|---|---|
+| Email mentions competitors | Write a tool using **regex** to search outputs for competitor names | Feed any matches back as criticism so the LLM rewrites without mentioning them |
+| Fact-checking an essay | **Web search** of trusted sources | E.g. a research agent says "the Taj Mahal was built in 1648" — actually commissioned in 1631 and completed in 1648. Search a precise snippet and feed it to the reflection agent for a more accurate history |
+| Copy exceeds the word limit | Write a **word-count tool** (LLMs are poor at exact word limits) | If over the limit, feed the count back and ask the LLM to retry, hitting the target length more accurately |
+
+**Common pattern**: write a piece of code that discovers additional facts about the initial output (competitor names / search results / exact word count), then feed those facts into the reflection LLM to help it improve the output.
+
+### 6.3 Bridge to the next module
+
+That concludes the reflection module. Andrew teases: **the next module is Tool Use** — systematically having programs call different functions to make agent applications far more powerful.
+
+
+## 7. At a glance
+
+> The three hand-drawn flowcharts for this chapter are in `flowcharts/` (embedded in the corresponding sections).
+
+| Dimension | Key point |
+|---|---|
+| **Essence** | Let the LLM review and improve its own output; like editing a draft, simple to implement |
+| **Standard flow** | Draft v1 → reflect & critique → improved v2 (different models allowed; reasoning models excel at bug-finding) |
+| **Strongest form** | Reflection + **external feedback** (execution results, errors, regex matches, web search, word counts) |
+| **Cost** | One extra step → slower; no 100% guarantee, usually just a modest bump |
+| **Eval — objective** | Has ground truth → code-based evaluation (SQL case: 87% → 95%) |
+| **Eval — subjective** | LLM judge + rubric with binary scoring; beware position bias, avoid direct 1–5 scoring |
+| **Diminishing returns** | Prompt engineering plateaus → add reflection early → then external feedback to lift the curve |
+| **Prompt tips** | Explicitly ask to reflect on the draft + give clear criteria + read others' high-quality prompts |
