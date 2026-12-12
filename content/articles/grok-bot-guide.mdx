@@ -26,8 +26,6 @@ readingMinutes: 8
 > - **写代码要「先对齐，再要证据」**：别只催着生成，让 Bot 自己跑验证、交出不回放聊天也能核对的结果。
 > - **核心结论**：用明白 Grok Bot，靠的不是把提示词写短，也不是一上来就建二十个 Bot。按下面顺序做完前几步，往往就已经能明显少浪费。
 
----
-
 ## 00｜先搞懂一件事：它不是按「发了几条消息」计费
 
 ![计费误区 vs 真实耗额元凶](/articles/grok-bot-guide/slide_02.png)
@@ -51,8 +49,6 @@ Grok Bot 扣的不是你发了几句话，而是它为了回答你做了多少�
 
 ![省额度 3 大黄金原则](/articles/grok-bot-guide/slide_03.png)
 *省额度 3 大黄金原则：闲着不花钱、传路径、写脚本*
-
----
 
 ## 01｜先建一个全员共用的文件夹
 
@@ -79,8 +75,6 @@ Grok Bot 扣的不是你发了几句话，而是它为了回答你做了多少�
 
 > **安全红线**：这台云电脑没有隔离，一个 Bot 能读到的，其他 Bot 也能读到。**密码、令牌、钥匙，绝对不要放到上面。**
 
----
-
 ## 02｜只留一个「前台」，别让每个 Bot 都跟你闲聊
 
 ![唯一前台 Bot 路由机制](/articles/grok-bot-guide/slide_05.png)
@@ -98,8 +92,6 @@ Grok Bot 扣的不是你发了几句话，而是它为了回答你做了多少�
 
 **交接时只说「去看这张任务卡」，不要把整份材料再粘进聊天。** 粘进去的内容，后面每一轮都可能被重新阅读。
 
----
-
 ## 03｜每个 Bot 只做一类事，只开它用得上的技能
 
 ![专职干活 Bot 配置原则](/articles/grok-bot-guide/slide_06.png)
@@ -115,8 +107,6 @@ Grok Bot 扣的不是你发了几句话，而是它为了回答你做了多少�
 
 > **连续两周没有任务，就可以考虑合并或退役。二十个 Bot 不是目标，够用就停。**
 
----
-
 ## 04｜对话变长了，就新开一窗
 
 ![新开窗口与避免中途打断](/articles/grok-bot-guide/slide_07.png)
@@ -131,8 +121,6 @@ Bot 的记忆、技能和定时任务，是跟「这个 Bot」绑定的，不是
 - **阶段结束就开新窗**：一个阶段的活做完，或聊天明显变长了，就新开一个空对话。需要交代的进度，写成几行交接说明放到共用文件夹里，新对话开头指一下路径即可。
 - **别在中途反复打断**：同一个 Bot，不要干着活时不停追问。你每新发一条，正在干活的 Bot 往往要停下来，把上下文再读一遍再开工。
 
----
-
 ## 05｜重复的检查，写成小脚本；没变化就别叫醒它
 
 ![轻量脚本前置比对流程](/articles/grok-bot-guide/slide_08.png)
@@ -146,8 +134,6 @@ Bot 的记忆、技能和定时任务，是跟「这个 Bot」绑定的，不是
 
 同理，每天早报、每周汇总这类固定动作，先用命令把数据收成几行结果，再让 Bot 读这几行、决定要不要找你。**不要让它每天从零思考同一件事。**
 
----
-
 ## 06｜调研只做一次，结果存成文件给大家读
 
 同一个题目，不要让三个 Bot 各搜一遍。
@@ -155,8 +141,6 @@ Bot 的记忆、技能和定时任务，是跟「这个 Bot」绑定的，不是
 指定一个 Bot 调研，结论写入共用文件夹；其他 Bot 直接读文件。这就是**「共享缓存」**：研究成本付一次，后面都是读文件。
 
 这也回到第二条原则：**Bot 之间不要在聊天里互贴长文，一句话加上文件路径就够了。**
-
----
 
 ## 07｜能调接口就别开浏览器，能读文字就别塞截图
 
@@ -171,8 +155,6 @@ Bot 的记忆、技能和定时任务，是跟「这个 Bot」绑定的，不是
 
 重活仍然很重，只是你要确保：**重活只做一次，并且不要为了「再读一遍旧聊天」再付一次钱。**
 
----
-
 ## 08｜一件相关的事，放在同一条消息里一次说完
 
 Bot 每次被新消息叫醒，都会重新装载人设、技能和到目前为止的对话。
@@ -180,8 +162,6 @@ Bot 每次被新消息叫醒，都会重新装载人设、技能和到目前为�
 同一件事情的五个小问题，拆成五条消息问，上下文就可能被装载五次；**写在一条里，通常只装载一次。**
 
 注意区分边界：相关的、共用同一批材料的问题，一次说清；互不相干的需求还是分开，免得它搅在一起。
-
----
 
 ## 09｜如果要用 Bot 写代码，先对齐问题，再要求证据
 
@@ -223,8 +203,6 @@ Bot 每次被新消息叫醒，都会重新装载人设、技能和到目前为�
 - **不要把规则只写在说明书里**：能写进类型检查、编译选项和 Lint 的，就写进去。**硬约束比反复改提示词更管用。**
 - **大改动拆成可单独验收的小步**：一次合入特别大的改动，问题会堆到后面才爆发，排查更贵。
 - **准备好验证手段，比请「挑刺评审 Bot」更划算**：来源后半段的实践更强调运行结果和可复查的证据，而不是让几个模型对一份抽象方案互相辩论。
-
----
 
 ## 底线｜写在最后的几条红线
 
@@ -269,8 +247,6 @@ The problem usually isn't "asking too many questions." It's that **every time a 
 > - **Align first, demand evidence when coding**: Don't just push for faster code generation—make the Bot run its own checks and hand back verifiable proof.
 > - **Bottom line**: Getting value out of Grok Bot isn't about writing shorter prompts or spinning up 20 bots on day one. Follow the steps below in order; even the first few will cut waste dramatically.
 
----
-
 ## 00｜First Things First: It's Not Billed by Message Count
 
 ![The Illusion vs. True Cost Driver](/articles/grok-bot-guide/en/slide_02.png)
@@ -291,8 +267,6 @@ Three simple principles for beginners:
 - **Idle is free**: Bots sleep by default and only wake up when there's actual work.
 - **Pass paths, never paste walls of text**: Write research, drafts, and briefs to files, and reply in chat with just "result is at this path." Conversations stay tiny.
 - **Script what repeats**: Turn recurring checks, digests, and monitoring into tiny commands; let the Bot only inspect the output and decide whether to ping you.
-
----
 
 ## 01｜Start with One Shared Folder for the Whole Team
 
@@ -319,8 +293,6 @@ You define the goal; let the Bot figure out the steps. Don't turn a task card in
 
 > **Security red line**: This cloud computer has no isolation between Bots—anything one Bot can read, every other Bot can read. Never store passwords, tokens, or API keys on it.
 
----
-
 ## 02｜Keep Only One "Front Desk" Instead of Chatting with Every Bot
 
 ![Single Front-Desk Bot Routing](/articles/grok-bot-guide/en/slide_04.png)
@@ -338,8 +310,6 @@ It never writes articles, runs research, or edits code itself. That keeps its th
 
 When handing off work, just say "go read this task card"—never paste the full source material into chat, or it will be re-read on every subsequent turn.
 
----
-
 ## 03｜One Role per Bot, Only the Skills It Actually Needs
 
 ![Specialist Bot with Short Persona and Minimal Skills](/articles/grok-bot-guide/en/slide_05.png)
@@ -355,8 +325,6 @@ Don't create Bots you don't need yet:
 
 > If a Bot has no tasks for two consecutive weeks, merge or retire it. Twenty Bots is not the goal—stop once your setup is enough.
 
----
-
 ## 04｜When a Chat Gets Long, Open a Fresh Window
 
 ![Avoid Mid-Task Interruptions and Reset Context Cleanly](/articles/grok-bot-guide/en/slide_06.png)
@@ -370,8 +338,6 @@ Build two habits:
 
 - **Reset on milestones**: Once a phase finishes or the chat grows long, write a few handoff lines into the shared folder, open a fresh empty chat, and point to that path.
 - **Stop interrupting mid-flight**: Every follow-up you fire while a Bot is working forces it to pause, reload the entire context, and restart.
-
----
 
 ## 05｜Script Repetitive Checks; Don't Wake the Bot If Nothing Changed
 
@@ -388,8 +354,6 @@ A far better pattern:
 
 The same applies to daily briefings and weekly summaries: collect raw numbers into a few clean lines via a command first, then let the Bot read those lines and decide whether to notify you. Never make it rethink the same routine from scratch every day.
 
----
-
 ## 06｜Research Once, Save to a File for Everyone to Read
 
 Don't let three Bots search the exact same topic independently.
@@ -397,8 +361,6 @@ Don't let three Bots search the exact same topic independently.
 Assign one Bot to research and write its findings into the shared folder; every other Bot simply reads that file. That's a **shared cache**: pay the research cost once, then pay only cheap file reads afterward.
 
 And remember Rule #2: Bots should never paste long essays to each other in chat—one sentence plus a file path is enough.
-
----
 
 ## 07｜Call APIs Over Browsers, Read Text Over Screenshots
 
@@ -411,8 +373,6 @@ Opening a browser, clicking page by page, and taking piles of screenshots is usu
 - **Read text, not full-page screenshots**: Reading a page as text costs a tiny fraction of reading it as an image. Save screenshots for verifying layout, inspecting visual bugs, or reviewing design mockups—never attach them by default.
 - **Match model weight to task weight**: Routine edits and small PRs don't need the heaviest model or cloud job every time. Heavy tasks stay heavy—just make sure you only do them once and don't pay extra to re-read old chat.
 
----
-
 ## 08｜Batch Related Questions into One Message
 
 Every time a new message wakes a Bot, it reloads its persona, skills, and conversation history.
@@ -423,8 +383,6 @@ Keep the boundary clear:
 
 - **Batch** related questions that share the same materials into one message.
 - **Separate** unrelated tasks so they don't tangle together.
-
----
 
 ## 09｜When Coding with a Bot: Align First, Then Demand Evidence
 
@@ -461,8 +419,6 @@ Running an unverified workflow fully autonomous overnight is the fastest way to 
 - **Encode rules in tooling, not prose**: Put constraints into type checks, compiler flags, and linters. Hard guardrails beat repeated prompting.
 - **Ship in small, independently verifiable slices**: Huge diffs hide bugs until the end, when debugging is most expensive.
 - **Invest in verification tools over critic Bots**: Giving a Bot real runtime checks and repeatable evidence beats having multiple models debate an abstract plan.
-
----
 
 ## Red Lines｜Rules You Should Never Cross
 
