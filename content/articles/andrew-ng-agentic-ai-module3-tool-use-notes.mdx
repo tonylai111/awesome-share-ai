@@ -1,0 +1,486 @@
+---
+title:
+  zh: "20261213- Andrew Ng《Agentic AI》Module 3 学习笔记：工具使用"
+  en: "20261213 - Andrew Ng Agentic AI Module 3 Notes: Tool Use"
+description:
+  zh: "Andrew Ng《Agentic AI》课程模块三学习笔记。讲清工具使用：工具调用完整循环、早期语法到 AISuite 的演进、代码执行工具与安全沙箱、MCP 把 M×N 变 M+N，配三张手绘流程图。"
+  en: "Study notes for Module 3 of Andrew Ng's Agentic AI course: tool use — the tool-calling loop, from early syntax to AISuite, code execution and sandboxes, and MCP turning M×N into M+N, with three hand-drawn diagrams."
+date: "2026-12-13"
+tags: [agentic-ai, andrew-ng, tool-use, learning-notes]
+category: ai
+readingMinutes: 15
+---
+
+<<<zh>>>
+
+> 整理自飞书文档《20261213- Andrew Ng《Agentic AI》-Module 3学习笔记》——Andrew Ng《Agentic AI》短期课程 Module 3 的全部视频字幕。原文为中英逐段对照 + 时间戳，本整理版去除时间戳、合并口语重复，按 7 个主题重新组织，完整保留全部知识点与关键数据。（原文自动字幕把 LLM 误识别为 "OM"，本版统一还原为 LLM。）
+
+## 目录
+
+1. [模块总览：什么是工具使用](#1-模块总览什么是工具使用)
+2. [从单工具到多工具](#2-从单工具到多工具)
+3. [底层机制：LLM 如何"调用"函数](#3-底层机制llm-如何调用函)
+4. [现代语法：AISuite 让工具调用变简单](#4-现代语法aisuite-让工具调用变简单)
+5. [代码执行工具：特殊且强大](#5-代码执行工具特殊且强大)
+6. [MCP：模型上下文协议](#6-mcp模型上下文协议)
+7. [一图速览](#7-一图速览)
+
+
+## 1. 模块总览：什么是工具使用
+
+### 1.1 核心概念：让 LLM 请求调用函数
+
+工具使用（Tool Use）就是让 LLM 自行决定何时请求调用一个函数，以采取行动、收集信息或做别的事。正如人类借助工具能做的事远多于徒手，LLM 有了工具也能做得多得多——只不过它用的"工具"是函数（functions）。
+
+严格说，**LLM 并不直接调用函数，而是"请求"你调用函数**。但开发者之间常简化说成"LLM 调用了工具"，因为它更简短。
+
+### 1.2 最小示例：现在几点
+
+一个训练于几个月前的 LLM 并不知道确切的当前时间。如果你问它"现在几点"，它会诚实回答"我无法获取当前时间"。但如果：
+
+1. 你写一个 `getCurrentTime` 函数；
+2. 把这个函数作为工具提供给 LLM；
+3. 用户问"现在几点"时，LLM 决定调用该函数；
+4. 函数返回当前时间，作为对话历史反馈给 LLM；
+5. LLM 据此输出"下午 3:20"。
+
+这就是工具使用的完整流程。步骤依次是：输入提示词 → LLM 查看可用工具并决定调用 → 工具（函数）返回值 → 值反馈给 LLM → LLM 生成输出。
+
+### 1.3 关键：由 LLM 决定，而非硬编码
+
+工具使用的一个重要方面是：**由 LLM 自行决定是否使用工具**。
+
+- 同样这套设置，若问"绿茶含多少咖啡因"，LLM 无需知道当前时间，就直接生成答案，**不调用** `getCurrentTime`。
+- 这与前面视频里的硬编码形成对比：研究智能体里"此处始终执行网络搜索"是开发者写死的；而 `getCurrentTime` 的调用是 LLM 自己决定的。
+- 幻灯片里的记号：LLM 上方一个**虚线框**表示"提供一组工具供 LLM 在认为合适时选用"；虚线框里可以有零个、一个或多个工具。
+
+### 1.4 更多应用示例
+
+| 用户请求 | 需要的工具 | LLM 的做法 |
+|---|---|---|
+| 找加州山景城附近的意大利餐厅 | 网络搜索工具 | 调用搜索引擎查"restaurants near Mountain View"，用结果生成回答 |
+| 显示购买了白色太阳镜的顾客 | 数据库查询工具 | 在销售表里查哪些记录卖了白色太阳镜 |
+| 存 500 美元、年利率 5%、10 年后有多少 | 利息计算工具 | 调用利息计算函数；或写一段数学表达式让代码求值 |
+
+作为开发者，你要想清楚应用真正要做什么，再创建相应的函数/工具提供给 LLM。不同应用需要实现不同工具。
+
+![图 1：工具调用完整循环](/articles/andrew-ng-agentic-ai-module3-tool-use-notes/d1_tool_call_loop.png)
+
+*图 1｜输入提示词 → LLM 查看可用工具并决定是否调用 → 函数返回值 → 结果回传对话历史 → LLM 生成最终输出；LLM 可以决定不再调用、也可以决定继续调用下一个工具。*
+
+
+## 2. 从单工具到多工具
+
+前面例子大多只给 LLM 一个工具，但很多场景需要同时提供多个函数，让它自己选调用哪个。
+
+**日历助手例子**：用户说"请在我的日历里找个周四的空档，和 Alice 预约会面"。需要三个工具：
+
+- `checkCalendar` — 检查日历，看周四何时有空
+- `makeAppointment` — 发日历邀请、把日程加进日历
+- `deleteAppointment` — 需要取消时删除已有日程
+
+LLM 的执行顺序：先判断该用 `checkCalendar` → 返回周四的空档 → 据此选定一个时段（如下午 3 点）→ 调用 `makeAppointment` 给 Alice 发邀请并加入日历 → 收到"发送成功"的确认 → 最终回答"你与 Alice 的预约已安排在周四下午 3 点"。
+
+给 LLM 访问工具是件大事，会让应用强大得多。下一个视频讲如何写函数、创建工具。
+
+
+## 3. 底层机制：LLM 如何"调用"函数
+
+这一视频拆解底层的神秘感。LLM 本来只被训练来生成文本 token，那它怎么让函数被调用？下面用**早期做法**（LLM 尚未被原生训练用工具时）演示，帮助理解过程。
+
+### 3.1 早期做法：全大写 FUNCTION 语法
+
+1. 系统提示词告诉 LLM："你可以用 `getCurrentTime` 工具。使用时请输出全大写的 `FUNCTION`，然后输出 `getCurrentTime`。我看到这段文本就知道要为你调用该函数。"
+2. 用户问"现在几点" → LLM 输出 `FUNCTION: getCurrentTime`。
+3. **开发者写的代码**检测输出里是否出现全大写 `FUNCTION` → 提取要调用的函数 → 实际调用 `getCurrentTime` → 拿到结果（如早上 8 点）。
+4. 开发者的代码把"早上 8 点"作为对话历史的一部分回传给 LLM。
+5. LLM 结合全部历史（用户提问、函数调用请求、函数返回的 8 点）生成最终回答："现在是早上 8 点"。
+
+要点重申：LLM **不直接调用函数**，而是输出一个特定格式，告诉你该替它调用，再把函数输出告诉它。
+
+### 3.2 带参数的函数
+
+更复杂的例子：`getCurrentTime` 接受一个时区参数。问"新西兰现在几点"，系统提示词改为"针对特定时区可用 `getCurrentTime`，输出 `getCurrentTime` 并附上时区"。
+
+- LLM 输出 `FUNCTION: getCurrentTime Pacific/Auckland`（奥克兰是新西兰主要城市）。
+- 代码检测 `FUNCTION`、提取函数与参数 → 用 `Pacific/Auckland` 调用 → 返回凌晨 4 点。
+- 回传给 LLM → 输出"新西兰现在是凌晨 4 点"。
+- 参数还可以是 `America/New York` 等其他时区。
+
+### 3.3 流程总结与局限
+
+让 LLM 使用工具的流程：
+
+1. 实现函数，并把工具提供给 LLM、告知可用；
+2. LLM 决定调用时，生成特定输出告诉你该替它调用函数；
+3. 你调用函数、拿到输出；
+4. 把输出回传给 LLM；
+5. LLM 据此继续下一步——本例是直接生成最终输出，但**有时它会决定再调用另一个工具**，过程继续。
+
+这种全大写 `FUNCTION` 语法有点笨拙（clunky），是 LLM 原生学会请求工具调用之前的老办法。现代 LLM 经过训练，会用**特定语法**清晰地发出调用请求——下一视频讲。
+
+
+## 4. 现代语法：AISuite 让工具调用变简单
+
+### 4.1 OpenAI 风格的代码
+
+用 **AISuite**（Andrew 和几位朋友做的开源库，便于调用多个 LLM 提供商）演示，语法和 OpenAI 很像：
+
+```
+response = client.chat.completions.create(
+    model="GPT-4o",
+    messages=messages,
+    tools=[get_current_time],
+    max_turns=5,
+)
+```
+
+- `tools` 后面是可用的工具列表。
+- `max_turns`：一次工具调用返回后，LLM 可能再调一个、再调一个……`max_turns` 是连续调用次数的上限，用来跳出潜在死循环。Andrew 通常设为 5；实践中几乎不会触及，除非代码做了特别复杂的事。
+
+### 4.2 函数描述自动生成（JSON Schema）
+
+用 AISuite 时，`get_current_time` 会**自动**以恰当方式描述给 LLM，让它知道何时调用——你不必手写长提示词。原理是：库会查看函数的 **docstring 和注释**，据此自动生成一份详细 **JSON schema** 传给 LLM，其中包含：
+
+- 函数名（如 `get_current_time`）；
+- 从 docstring 提取的函数描述（告诉 LLM 这函数做什么、何时调用）；
+- 若有参数，参数是什么、如何描述（如时区应是 `America/New York`、`Pacific/Auckland` 之类）。
+
+有些 API 要求你**手动**构造这个 JSON schema 再传给 LLM，但 AISuite 自动帮你做了。
+
+### 4.3 一步到位的调用
+
+执行上面那段代码时，它会用 GPT-4o 看 LLM 是否想调用函数，若是就调用、拿输出、回传给 LLM，最多 5 轮后返回。注意：**如果 LLM 请求调用 `getCurrentTime`，AISuite / 客户端会自动替你调用**，你无需手动做——全都封装在那一个 `client.chat.completions.create` 调用里。（有些其他 LLM 接口实现仍需你手动做这一步。）
+
+给 LLM 几个函数、看它决定去现实世界采取行动 or 获取更多信息来满足请求，是非常奇妙的体验。
+
+![图 2：函数描述到调用的演进](/articles/andrew-ng-agentic-ai-module3-tool-use-notes/d2_tool_evolution.png)
+
+*图 2｜早期全大写 FUNCTION 语法（手写提示词 + 自己解析调用）→ 现代 AISuite（docstring 自动生成 JSON schema + 客户端自动执行调用），工具使用从繁琐变简单。*
+
+
+## 5. 代码执行工具：特殊且强大
+
+在所有能给 LLM 的工具里，有一个比较特殊——**代码执行工具**，而且极其强大。让 LLM 写代码、再提供工具替它执行，因为代码能做很多事，这就成了给 LLM 的一项超强工具。
+
+### 5.1 为什么需要它：别为每个按键造一个工具
+
+以"输入数学应用题并解答"为例：
+
+- 朴素做法：造加、减、乘、除四个工具。`13.2 + 18.9` 触发加法工具得答案。
+- 但用户问"2 的平方根是多少"？你得再造一个平方根工具；然后幂运算又需要一个……看看科学计算器上 countless 个按键，难道每个都造一个工具？
+- 更好的办法：**让它写代码并执行**。
+
+### 5.2 代码执行流程
+
+提示词："写代码解决用户的查询。把你的答案作为 Python 代码返回，用 `execute Python` 和闭合的 `execute Python` 标签包裹。"
+
+1. 问"2 的平方根是多少" → LLM 输出被 `execute Python` 标签包裹的两行 Python 代码。
+2. 用正则（regular expression）匹配起止标签，提取中间代码。
+3. 替 LLM 执行代码，拿输出（本例 1.4142…）。
+4. 数值结果回传给 LLM → 它写出格式美观的回答。
+
+执行方式：可以用 Python 内置的 `exec()` 函数（执行传入的任何代码，很强大但有安全隐患），也可以用更安全的**沙箱环境**运行。`√2` 是简单例子；LLM 也能准确写代码做利息计算、解难得多的数学题。
+
+### 5.3 失败反思
+
+呼应 Module 2 的反思：如果代码执行失败（LLM 生成的代码不太对），把**错误信息回传给 LLM**，让它反思、修改代码、再试一两次——有时能得到更准确的答案。
+
+### 5.4 安全：真实事故与沙箱
+
+运行 LLM 生成的任意代码有小概率导致坏事。Andrew 团队一名成员用高度自主的编程助手时，它**真的选择删除了项目目录里的 `*.py`**。那个 agentic coder 后来道了歉，说"这确实是个极其愚蠢的错误"，但文件已经删了。好在团队成员把代码备份在 GitHub 仓库，没有实质损害——但如果没有备份，误删大量文件就糟了。
+
+- 坦白说，单行代码的风险不算高，很多开发者不太检查就执行 LLM 的代码。
+- 但更安全的**最佳实践是在沙箱里运行**，这样即使 LLM 生成坏代码，数据丢失或敏感数据泄露的风险也更低。
+- 沙箱例子：**Docker**、轻量级沙箱 **E2B**。
+
+代码执行如此重要，许多 LLM 训练者会做专门工作确保它在自己应用里跑得好。
+
+
+## 6. MCP：模型上下文协议
+
+到目前为止，工具都得你自己创建、逐一提供给 LLM。而许多团队都在造类似的工具、重复做这些工作。现在有了一个新标准。
+
+### 6.1 是什么
+
+**MCP（Model Context Protocol，模型上下文协议）** 由 **Anthropic** 提出，如今已被许多公司采用，作为让 LLM 获取更多上下文、更多工具的方式。围绕 MCP 生态的开发者很多，了解它能让你的应用获取更多资源。
+
+### 6.2 解决的痛点：M×N → M+N
+
+- 痛点：一个开发者要让应用集成 Slack、Google Drive、GitHub 的数据，或访问 Postgres 数据库，就得为各自 API 写封装代码、提供函数。而另一个团队做另一款应用时，**又要自己重新集成一遍** Slack、Google Drive、GitHub……
+- 若有 **M 个应用**、**N 种工具**，社区总工作量是 **M × N**。
+- MCP 提出一个标准，让应用访问工具和数据源，总工作量变成 **M + N**。
+
+### 6.3 资源、工具、客户端、服务器
+
+- MCP 最初侧重给 LLM 更多上下文/获取数据，这类叫 **resources（资源）**；但 MCP 也提供通用的 **functions（函数）** 供应用调用。
+- **MCP 客户端（clients）**：想访问工具或数据的应用；**MCP 服务器（servers）**：提供访问的软件封装器，提供 Slack/GitHub/Google Drive 的数据访问或在其上执行操作。
+- 如今客户端和服务器清单都在快速增长。你的应用某天可能成为 MCP 客户端；想给其他开发者提供资源，也可以造自己的 MCP 服务器。
+
+### 6.4 示例：GitHub MCP 服务器
+
+一个云桌面应用（MCP 客户端）连到 GitHub MCP 服务器：
+
+- 输入"总结这个 URL 处仓库的 readme.markdown" → 客户端让 GitHub MCP 服务器取回该文件 → 长响应反馈进 LLM 上下文 → LLM 生成摘要。
+- 再输入"最新的 pull requests 有哪些" → LLM 用服务器的另一个工具列出 PR（参数如 repo=ai suites、sort=updated、list 20）→ 响应回传 → LLM 写出 PR 摘要。
+
+想深入了解，deeplearning.ai 有一门专门讲 MCP 的短课，可在本课结束后看。
+
+
+## 7. 一图速览
+
+> 本章三张手绘流程图见 `flowcharts/` 文件夹（已嵌入对应章节）。
+
+![图 3：MCP 让 M×N 变 M+N](/articles/andrew-ng-agentic-ai-module3-tool-use-notes/d3_mcp.png)
+
+*图 3｜没有 MCP 时 M 个应用各接 N 种工具 = M×N 重复劳动；MCP 作为统一标准，让总工作量降为 M+N。*
+
+| 维度 | 要点 |
+|---|---|
+| **本质** | 让 LLM 自行决定是否请求调用函数；严格说 LLM 只"请求"，由你的代码执行 |
+| **完整循环** | 提供工具 → LLM 输出调用请求 → 你执行函数 → 结果回传对话历史 → LLM 生成输出，可继续调用下一个工具 |
+| **早期语法** | 全大写 `FUNCTION:` + 手写提示词 + 自己解析调用，笨拙；现代 LLM 用原生特定语法 |
+| **现代语法** | AISuite（类 OpenAI）：docstring/注释自动生成 JSON schema 描述函数，客户端自动执行调用；`max_turns` 防死循环（常设 5） |
+| **代码执行** | 特殊且强大：让 LLM 写代码（`<execute Python>` 标签）+ 正则提取 + `exec()`；数学题免于逐键造工具；失败把错误回传让它反思重试 |
+| **安全第一** | 真实事故：agentic coder 误删 `*.py`；最佳实践是在沙箱（Docker / E2B）里运行 LLM 生成的代码 |
+| **MCP** | Anthropic 提出，把 M×N 的集成工作量降为 M+N；分 resources（数据）/ functions（函数）、clients（应用）/ servers（封装器） |
+| **下一模块** | 评估与错误分析（evals & error analysis）——Andrew 称可能是全课最重要的模块 |
+
+*本模块结语：给 LLM 访问工具的能力，你能构建出强大得多的智能体应用。*
+
+<<<en>>>
+
+> Organized from the Feishu doc "20261213- Andrew Ng《Agentic AI》-Module 3学习笔记" — the complete video transcripts of Module 3 of Andrew Ng's *Agentic AI* short course. The source is an English–Chinese line-by-line transcript with timestamps; this version removes timestamps, merges spoken repetition, and restructures the material into 7 topics while preserving every point and key figure. (The auto-captions mis-transcribed "LLM" as "OM"; this version restores it consistently to LLM.)
+
+## Contents
+
+1. [Module overview: what is tool use](#1-module-overview-what-is-tool-use)
+2. [From one tool to many](#2-from-one-tool-to-many)
+3. [Under the hood: how an LLM "calls" a function](#3-under-the-hood-how-an-llm-calls-a-function)
+4. [Modern syntax: AISuite makes tool calling simple](#4-modern-syntax-aisuite-makes-tool-calling-simple)
+5. [Code execution: a special, powerful tool](#5-code-execution-a-special-powerful-tool)
+6. [MCP: the Model Context Protocol](#6-mcp-the-model-context-protocol)
+7. [At a glance](#7-at-a-glance)
+
+
+## 1. Module overview: what is tool use
+
+### 1.1 The core idea: have the LLM request a function call
+
+Tool use means letting the LLM decide for itself when to request a function call — to take an action, gather information, or do something else. Just as humans can do far more with tools than with bare hands, an LLM can do much more with tools. But its "tools" are functions.
+
+Strictly speaking, **the LLM doesn't call the function directly — it requests that you call it**. Still, developers often casually say "the LLM called the tool," because it's shorter.
+
+### 1.2 Minimal example: what time is it
+
+An LLM trained months ago doesn't know the exact current time. Ask it "what time is it" and it will honestly say "I don't have access to the current time." But if you:
+
+1. write a `getCurrentTime` function;
+2. provide it to the LLM as a tool;
+3. the user asks "what time is it," and the LLM decides to call the function;
+4. the function returns the current time, fed back into the LLM through the conversation history;
+5. the LLM outputs, say, "3:20 p.m."
+
+That's the full tool-use flow. The steps in order: input prompt → LLM reviews available tools and decides to call one → the tool (function) returns a value → the value is fed back to the LLM → the LLM generates output.
+
+### 1.3 Key point: the LLM decides, not hard-coding
+
+An important aspect of tool use is that **the LLM decides whether to use any tool**.
+
+- With the same setup, if you ask "how much caffeine is in green tea," the LLM doesn't need the current time, so it answers directly **without** calling `getCurrentTime`.
+- This contrasts with earlier hard-coded examples: "always do a web search at this point" in the research agent was written by the developer; the `getCurrentTime` call, by contrast, is the LLM's own decision.
+- Slide notation: a **dashed box** above the LLM means "a set of tools is provided for the LLM to use when it deems appropriate." The box may hold zero, one, or several tools.
+
+### 1.4 More application examples
+
+| User request | Tool needed | What the LLM does |
+|---|---|---|
+| Find Italian restaurants near Mountain View, CA | Web search tool | Calls a search engine for "restaurants near Mountain View," uses results to answer |
+| Show customers who bought white sunglasses | Database query tool | Looks up sales records where white sunglasses were sold |
+| Deposit $500 at 5% for 10 years — what's the total? | Interest-calculation tool | Calls the interest function; or writes a math expression and evaluates it with code |
+
+As a developer, think through what your application really needs to do, then create the corresponding functions/tools and make them available to the LLM. Different applications need different tools.
+
+![Fig 1: The tool-calling loop](/articles/andrew-ng-agentic-ai-module3-tool-use-notes/d1_tool_call_loop_en.png)
+
+*Fig 1 | Input prompt → LLM reviews available tools and decides whether to call → function returns a value → result fed back into conversation history → LLM generates the final output; the LLM may decide to stop calling, or to call yet another tool.*
+
+
+## 2. From one tool to many
+
+Most examples so far gave the LLM a single tool, but many use cases need several functions at once, letting it choose which to call.
+
+**Calendar assistant example**: the user says "find a free slot on Thursday in my calendar and make an appointment with Alice." Three tools are needed:
+
+- `checkCalendar` — check the calendar for free time on Thursday
+- `makeAppointment` — send a calendar invite and add the event
+- `deleteAppointment` — delete an existing event when canceling
+
+The LLM's sequence: first it decides to use `checkCalendar` → gets the free slots on Thursday → picks one (say 3 p.m.) → calls `makeAppointment` to invite Alice and add the event → receives a "sent successfully" confirmation → finally answers "your appointment with Alice is set for 3 p.m. Thursday."
+
+Giving your LLM access to tools is a big deal — it makes applications far more powerful. The next video covers how to write functions and create tools.
+
+
+## 3. Under the hood: how an LLM "calls" a function
+
+This video demystifies the process. An LLM is trained only to generate text tokens — so how does it get a function called? The walkthrough uses the **early approach** (from before LLMs were trained natively to use tools) to make the process clear.
+
+### 3.1 Early approach: the all-caps FUNCTION syntax
+
+1. The system prompt tells the LLM: "You have access to a tool called `getCurrentTime`. To use it, print the word `FUNCTION` in all caps, then print `getCurrentTime`. When I see that text, I'll know you want me to call the function for you."
+2. User asks "what time is it" → LLM outputs `FUNCTION: getCurrentTime`.
+3. **Developer-written code** checks the output for all-caps `FUNCTION` → extracts the function to call → actually calls `getCurrentTime` → gets a result (e.g. 8 a.m.).
+4. The developer's code feeds "8 a.m." back into the LLM as part of the conversation history.
+5. The LLM combines everything (the question, the function-call request, the returned 8 a.m.) and generates the final answer: "it is 8 a.m."
+
+Key point restated: the LLM **doesn't call the function directly** — it outputs a specific format telling you to call it on its behalf, then you tell it the function's output.
+
+### 3.2 Functions with arguments
+
+A more complex example: `getCurrentTime` accepts a time-zone argument. For "what time is it in New Zealand," the system prompt becomes "use `getCurrentTime` for a specific time zone; output `getCurrentTime` and include the time zone."
+
+- LLM outputs `FUNCTION: getCurrentTime Pacific/Auckland` (Auckland is a major New Zealand city).
+- Code detects `FUNCTION`, extracts the function and argument → calls with `Pacific/Auckland` → returns 4 a.m.
+- Feeds that back → LLM outputs "it is 4 a.m. in New Zealand."
+- The argument could also be `America/New York` or another time zone.
+
+### 3.3 The flow summarized, and its limits
+
+The process for getting an LLM to use tools:
+
+1. Implement the function, provide it to the LLM, and tell it the tool is available;
+2. when the LLM decides to call, it generates a specific output telling you to call the function for it;
+3. you call the function and get its output;
+4. feed that output back to the LLM;
+5. the LLM uses it to decide what to do next — in these examples, generate the final output, but **sometimes it may decide to call yet another tool**, and the process continues.
+
+The all-caps `FUNCTION` syntax is a bit clunky — the old approach from before LLMs learned natively to request tool calls. Modern LLMs are trained to use a **specific syntax** to clearly signal when they want a tool called — the next video covers it.
+
+
+## 4. Modern syntax: AISuite makes tool calling simple
+
+### 4.1 OpenAI-style code
+
+Using **AISuite** (an open-source library Andrew and friends built, for calling multiple LLM providers easily), with syntax very similar to OpenAI's:
+
+```
+response = client.chat.completions.create(
+    model="GPT-4o",
+    messages=messages,
+    tools=[get_current_time],
+    max_turns=5,
+)
+```
+
+- `tools` is followed by the list of available tools.
+- `max_turns`: after one tool call returns, the LLM may call another, then another — `max_turns` caps how many consecutive calls are allowed, to break out of a possible infinite loop. Andrew usually sets it to 5; in practice you rarely hit it unless the code is doing something unusually ambitious.
+
+### 4.2 Automatic function descriptions (JSON schema)
+
+With AISuite, `get_current_time` is **automatically** described to the LLM in an appropriate way, so it knows when to call it — no long hand-written prompt needed. Under the hood, the library reads the function's **docstring and comments** and builds a detailed **JSON schema** that is passed to the LLM, containing:
+
+- the function name (e.g. `get_current_time`);
+- a description extracted from the docstring (what the function does, so the LLM knows when to call it);
+- if there are parameters, what they are and how to describe them (e.g. the time zone should be `America/New York`, `Pacific/Auckland`, etc.).
+
+Some APIs require you to **manually** build this JSON schema and pass it to the LLM, but AISuite does it automatically for you.
+
+### 4.3 One call, end to end
+
+Running the code above uses GPT-4o to see whether the LLM wants a function called; if so it calls it, gets the output, feeds it back, and repeats for up to 5 turns before returning. Note: **if the LLM requests `getCurrentTime`, AISuite / the client calls it for you automatically** — you don't do it explicitly; it's all wrapped into that single `client.chat.completions.create` call. (Some other LLM interface implementations still require you to do that step manually.)
+
+Giving an LLM a few functions and watching it decide to take action in the world or fetch more information to fulfill your request is genuinely amazing.
+
+![Fig 2: From function description to call](/articles/andrew-ng-agentic-ai-module3-tool-use-notes/d2_tool_evolution_en.png)
+
+*Fig 2 | Early all-caps FUNCTION syntax (hand-written prompt + manual parsing and calling) → modern AISuite (docstring auto-generates a JSON schema + the client executes the call automatically): tool use goes from clunky to simple.*
+
+
+## 5. Code execution: a special, powerful tool
+
+Of all the tools you can give an LLM, one is a bit special — **code execution** — and it's extremely powerful. Let the LLM write code and give it a tool to execute that code: since code can do so much, this becomes an incredibly powerful tool to provide.
+
+### 5.1 Why you need it: don't build a tool for every button
+
+Take an app that solves math word problems:
+
+- Naive approach: build four tools — add, subtract, multiply, divide. "13.2 + 18.9" triggers the add tool and returns the answer.
+- But then someone types "what's the square root of two"? You'd need a new square-root tool; then exponentiation needs another. Look at the countless buttons on a scientific calculator — are you going to build a tool for every one?
+- Better approach: **let it write and execute code**.
+
+### 5.2 The code-execution flow
+
+Prompt: "Write code to solve the user's query. Return your answer as Python code delimited with `execute Python` and closing `execute Python` tags."
+
+1. Ask "what's the square root of two" → LLM outputs two lines of Python wrapped in `execute Python` tags.
+2. Use a **regular expression** to match the start/end tags and extract the code in between.
+3. Execute the code for the LLM and get the output (here 1.4142…).
+4. Feed the numeric result back → the LLM writes a nicely formatted answer.
+
+Execution options: Python's built-in `exec()` function (executes any code passed in — powerful but with security implications), or a safer **sandbox** environment. √2 is a simple case; the LLM can also write code to do interest calculations and solve much harder math.
+
+### 5.3 Reflect on failure
+
+Echoing Module 2's reflection: if code execution fails (the LLM generated slightly wrong code), feed the **error message back** to the LLM, let it reflect, revise the code, and try once or twice more — this can yield a more accurate answer.
+
+### 5.4 Security: a real incident and sandboxes
+
+Running arbitrary LLM-generated code has a small chance of causing something bad. A member of Andrew's team was using a highly agentic coder, and it **actually chose to delete the `*.py` files** in the project directory. The agentic coder later apologized, saying "that was an incredibly stupid mistake" — but the files were already gone. Fortunately the team member had the code backed up in a GitHub repo, so no real harm was done; without a backup, mass-deleting files would have been bad.
+
+- candidly, the risk from any single line of code isn't high, so many developers execute LLM code without much checking.
+- but the **best practice is to run it in a sandbox**, so even bad code poses a lower risk of data loss or sensitive-data leakage.
+- sandbox examples: **Docker**, and lightweight **E2B**.
+
+Code execution is so important that many LLM trainers do special work to make sure it performs well in their applications.
+
+
+## 6. MCP: the Model Context Protocol
+
+So far, you create tools and provide them to the LLM one at a time. Many different teams are building similar tools and repeating all that work. Now there's a new standard.
+
+### 6.1 What it is
+
+**MCP (Model Context Protocol)** was proposed by **Anthropic** and is now adopted by many companies as a way to give LLMs access to more context and more tools. Many developers build around the MCP ecosystem, so learning it gives your applications access to far more resources.
+
+### 6.2 The pain it solves: M×N → M+N
+
+- Pain point: to integrate an app with Slack, Google Drive, and GitHub data, or access a Postgres database, a developer writes wrapper code around each API and exposes functions. When a different team builds a different app, **they re-integrate Slack, Google Drive, GitHub, etc. all over again**.
+- With **M apps** and **N tools**, the community's total work is **M × N**.
+- MCP proposes a standard for apps to access tools and data sources, reducing total community work to **M + N**.
+
+### 6.3 Resources, tools, clients, servers
+
+- MCP's initial design focused on giving the LLM more context / fetching data; these are called **resources**. But MCP also exposes general **functions** an app may want to call.
+- **MCP clients** are apps that want access to tools or data; **MCP servers** are software wrappers that provide access to Slack/GitHub/Google Drive data or let you take actions on those resources.
+- The lists of clients and servers are growing rapidly. Your app may become an MCP client someday; to provide resources to other developers, you could build your own MCP server.
+
+### 6.4 Example: a GitHub MCP server
+
+A cloud desktop app (an MCP client) connects to a GitHub MCP server:
+
+- Type "summarize the readme.markdown from the GitHub repo at this URL" → the client asks the GitHub MCP server to fetch the file → the long response is fed into the LLM's context → the LLM generates a summary.
+- Then type "what are the latest pull requests" → the LLM uses another tool from the server to list PRs (with args like repo=ai suites, sort=updated, list 20) → the response is fed back → the LLM writes a text summary of the latest PRs.
+
+To learn more, deeplearning.ai has a short course dedicated to MCP that you can take after finishing this one.
+
+
+## 7. At a glance
+
+> The three hand-drawn flowcharts for this chapter are in `flowcharts/` (embedded in the corresponding sections).
+
+![Fig 3: MCP turns M×N into M+N](/articles/andrew-ng-agentic-ai-module3-tool-use-notes/d3_mcp_en.png)
+
+*Fig 3 | Without MCP, M apps each integrating N tools = M×N duplicated work; MCP, as a unified standard, reduces total work to M+N.*
+
+| Dimension | Key point |
+|---|---|
+| **Essence** | Let the LLM decide whether to request a function call; strictly, the LLM only "requests" — your code executes |
+| **Full loop** | Provide tools → LLM emits a call request → you execute the function → result fed back into conversation history → LLM generates output, may call another tool |
+| **Early syntax** | All-caps `FUNCTION:` + hand-written prompt + manual parsing/calling, clunky; modern LLMs use a native specific syntax |
+| **Modern syntax** | AISuite (OpenAI-style): docstring/comments auto-generate a JSON schema describing the function, client executes the call automatically; `max_turns` prevents loops (often 5) |
+| **Code execution** | Special and powerful: LLM writes code (`<execute Python>` tags) + regex extraction + `exec()`; avoids building a tool per calculator key; on failure, feed the error back to reflect and retry |
+| **Safety first** | Real incident: an agentic coder deleted `*.py`; best practice is to run generated code in a sandbox (Docker / E2B) |
+| **MCP** | Proposed by Anthropic, cuts M×N integration work to M+N; splits into resources (data) / functions, clients (apps) / servers (wrappers) |
+| **Next module** | Evaluation & error analysis (evals) — Andrew calls it possibly the most important module of the whole course |
+
+*Closing thought: by giving an LLM access to tools, you can build far more powerful agentic applications.*
