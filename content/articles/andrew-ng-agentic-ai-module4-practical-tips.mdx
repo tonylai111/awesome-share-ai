@@ -1,0 +1,880 @@
+---
+title:
+  zh: "20261213- Andrew Ng《Agentic AI》Module 4 学习笔记：实用技巧"
+  en: "20261213 - Andrew Ng Agentic AI Module 4 Notes: Practical Tips"
+description:
+  zh: "Andrew Ng《Agentic AI》课程模块四学习笔记。讲透怎么把智能体工作流做扎实：先搭原型再建 eval、评估的 2×2 网格、错误分析读 trace、组件级 eval、改组件的五级手段、成本与延迟基准，配三张手绘流程图。"
+  en: "Study notes for Module 4 of Andrew Ng's Agentic AI course: build a prototype then evals, the 2x2 grid of evaluation, error analysis over traces, component-level evals, five levers for improving a component, and cost/latency benchmarking, with three hand-drawn diagrams."
+date: "2026-12-13"
+tags: [agentic-ai, andrew-ng, evals, error-analysis, learning-notes]
+category: ai
+readingMinutes: 16
+---
+
+<<<zh>>>
+
+> 整理自飞书文档《20261213- Andrew Ng《Agentic AI》-Module 4学习笔记》——Andrew Ng《Agentic AI》短期课程 Module 4 的全部视频字幕。原文为中英逐段对照 + 时间戳，本整理版去除时间戳、合并口语重复，按 9 个主题重新组织，完整保留全部知识点与关键数据。（原文自动字幕有多处 ASR 错误：把 LLM 识别成 "OM"/"LMS"/"LM"、AISuite 识别成 "AI Suite"、agentic 识别成 "Gentic"、Tavily 识别成 "Tivoli"、DeepLearning.AI 识别成 "DeepMind.ai"，本版已统一还原。）
+
+## 目录
+
+1. [模块总览：先做出原型，再让 eval 接管方向](#1-模块总览先做出原型再让-eval-接管方向)
+2. [三个端到端 eval 实例](#2-三个端到端-eval-实例)
+3. [评估的两条轴：一个 2×2 网格与五条设计原则](#3-评估的两条轴一个-22-网格与五条设计原则)
+4. [错误分析：先读 trace，再用表格数错误](#4-错误分析先读-trace再用表格数错误)
+5. [错误分析的另外两个例子](#5-错误分析的另外两个例子)
+6. [组件级 eval：给改进一个干净信号](#6-组件级-eval给改进一个干净信号)
+7. [怎么把单个组件做得更好](#7-怎么把单个组件做得更好)
+8. [成本与延迟：先把质量做上去，再优化这两项](#8-成本与延迟先把质量做上去再优化这两项)
+9. [收尾：构建与分析来回切换](#9-收尾构建与分析来回切换)
+10. [一图速览](#10-一图速览)
+
+## 1. 模块总览：先做出原型，再让 eval 接管方向
+
+开发智能体 AI 系统时，**你很难事先知道它在哪儿行得通、在哪儿不行**，因此也很难知道该把力气花在哪儿。所以最常听到的建议是：先搭一个「快速但粗糙」（quick and dirty）的系统，跑起来看输出，找出哪里还不如预期，再有针对性地深挖。
+
+反过来说，花好几个星期坐着推演、假设系统该怎么搭，通常不划算。更好的做法是：以安全、合理、不漏数据的方式先做出点东西，然后用这个原型来决定后面做什么。
+
+这一整套方法的骨架只有两句：
+
+- **看输出，发现问题**：哪些地方做得不对，先看见。
+- **建 eval，量化进步**：想改的指标，用一个小评估集盯住它。
+
+剩下的都是这两步的变体：错误分析（error analysis）告诉你「该改哪一块」，组件级 eval 告诉你「这一块是不是真的变好了」，成本/延迟基准测试告诉你「优化哪一步最划算」。
+
+## 2. 三个端到端 eval 实例
+
+### 2.1 发票处理：到期日抽得准不准（有逐例标准答案）
+
+发票处理工作流的任务是：从发票里抽取 4 个必填字段，写进数据库记录。
+
+搭好之后先做最朴素的事：找 10 张、20 张发票，逐张看输出对不对。
+
+假设看完 20 张：第 1 张没问题；第 2 张把**开票日期**和到期日搞混了——而这个任务恰恰要的是到期日（好按时付款）；第 3、4 张也没问题。
+
+但翻下来发现，**日期搞混的情况出现得相当多**。于是可以下一个判断：这是一个高频错误模式，系统在日期上吃力。
+
+这时候有两条路，而且可以同时走：
+
+1. 改系统，让它更好地抽到期日；
+2. **写一个 eval，量化它抽到期日的准确率**。
+
+顺带一提，如果你发现错的不是日期而是**收款方地址**（比如国际客户的名字不全是英文字母），那你该建的是地址相关的 eval。
+
+这正是「先做粗糙原型」的价值：**它帮你决定最该评估什么**。
+
+建这个 eval 的具体做法：
+
+- 找 10–20 张发票，**人工写出到期日**当标准答案，统一成 `年-月-日` 格式（如某张是 2025-08-20）。
+- 为了让代码好判，提示词里明确要求 LLM **总用这个格式输出**日期。
+- 用正则从输出里只抓那一个日期（四位年、两位月、两位日），因为**只有到期日是我们关心的**。
+- 再写代码比对：抽出的日期 == 人工标注的到期日，就算对。
+- 20 张左右的 eval 集，就能在你调提示词、换算法时告诉你：**准确率有没有在涨**。
+
+整条流程可以压成一句话：**建系统 → 看输出发现哪儿不对（例如到期日错）→ 为这个关键输出建一个小 eval（20 条就够）→ 靠它驱动迭代**。
+
+这就是改进智能体工作流最常见的体感：看到问题，如果你知道怎么改就直接改；如果需要一个更长的改进过程，就先建 eval，再用 eval 驱动开发。
+
+另外，**eval 集可以长大**：跑一阵之后你可能会发现最初那 20 条不够用——覆盖面不够，或者 20 条太少——那就持续往里加，让它更贴近你自己的判断：这个系统到底够不够好。
+
+### 2.2 营销文案助手：字数守不守得住（无逐例标准答案）
+
+第二个例子是给 Instagram 写配图的营销文案助手。为了简单，假设营销团队的要求是：**文案最多 10 个单词**。
+
+流程是：输入一张商品图（比如一副墨镜）+ 用户请求（"给这副墨镜写个卖点文案"）→ 多模态大模型看图看请求 → 生成描述。
+
+这个助手能出错的地方很多，但假设你看输出发现：**内容大多还行，就是有时候太长**。
+
+- 墨镜这条：生成了 17 个词；
+- 咖啡机：可以；
+- "Stylish" 这种：可以；
+- 蓝衬衫：14 个词；
+- 搅拌机：11 个词。
+
+结论：**模型没守住长度要求**。
+
+于是建一个 eval 盯住字数：
+
+- 找 10–20 个测试样本（墨镜、咖啡机……各来一个）；
+- 每个跑一遍系统，用代码统计输出词数（几行 Python 就够）；
+- 再把词数和 10 词上限比：等于 10 就算对，计数器加一。
+
+**这个例子和发票例子的关键差别**：它**没有逐例标准答案**。目标就是 10，每一条都一样。而发票例子必须为每张发票单独标一个「正确的到期日」，再拿输出去比这个逐例标准答案。
+
+这个例子用的工作流很简单，但**这类 eval 同样适用于复杂得多的生成工作流**。
+
+### 2.3 研究智能体：关键要点覆盖了多少（LLM 裁判 + 逐例要点）
+
+第三个例子回到前面反复出现的研究智能体。看它在不同输入下的输出：
+
+- 「黑洞科学的最新突破」：**漏掉了某个高关注度的成果**和一部分新闻报道 → 不满意；
+- 「在西雅图租房还是买房」：做得不错；
+- 「水果采摘机器人」：**没提到某家领先的设备公司**。
+
+归纳出来的问题是：**它有时候会漏掉人类专家作者一定会写进去的关键点**。
+
+那就建一个 eval 衡量"关键要点覆盖率"：
+
+- 准备若干示例提示词（黑洞、采摘机器人……）；
+- 为每个主题人工列出 **3–5 个"金标准"讨论要点**——注意，这里是**有逐例标注**的，因为每个主题的重要点各不相同；
+- 用 **LLM 当裁判**，数这些要点被提到了几个。提示词大致是：给定可选提示词、文章正文、金标准要点，判断 5 个金标准要点里有几个出现在文章中；
+- 让它返回**一个 JSON**，含 0–5 的分数和一段解释。这样 eval 集里每个提示词都能拿到一个分数。
+
+为什么这里必须用 LLM 裁判而不是正则？因为**同一个要点有太多不同的说法**，"事件视界有没有被充分提到"这种事，简单的模式匹配判不准，只能算一个偏主观的判断，交给 LLM 裁判更合适。
+
+## 3. 评估的两条轴：一个 2×2 网格与五条设计原则
+
+eval 怎么建，取决于你在应用里看到、或者担心出什么问题。但归根到底，评估有**两条轴**：
+
+**第一条轴：怎么评输出**
+
+- **写代码做客观评估**（objective eval）；
+- **用 LLM 当裁判做主观评估**（subjective eval）。
+
+**第二条轴：有没有逐例标准答案**（per-example ground truth）
+
+四个象限，刚好对应前面三个例子：
+
+| | 有逐例标准答案 | 无逐例标准答案 |
+|---|---|---|
+| **代码 / 客观评估** | 发票到期日抽取：每张发票的真实日期不同，写代码比对 | 营销文案字数：每条的上限都是 10 词，目标恒定 |
+| **LLM 裁判 / 主观评估** | 研究智能体的金标准要点：每篇文章要点不同，用 LLM 数命中几个 | 按 rubric 给图表打分：所有图表共用同一套 rubric |
+
+第四象限（LLM 裁判 + 无逐例标准答案）的实例是**给图表按 rubric 评分**——比如"咖啡机销量可视化"那张图，评它坐标轴标签是否清晰等等，**每张图用的是同一套 rubric**。
+
+这个 2×2 网格是理解"我该建哪种 eval"的实用框架。
+
+![图 2：评估的两条轴（2×2 网格）](/articles/andrew-ng-agentic-ai-module4-practical-tips/d2_eval_grid.png)
+
+*图 2｜横轴 = 怎么评（写代码 / LLM 裁判），纵轴 = 有没有逐例标准答案；四象限填的是本模块的三个实例 + 图表 rubric 打分。*
+
+顺带一个术语：这类评整个系统输入到输出的评估，也叫 **端到端 eval（end-to-end eval）**——一端是输入（用户 query/提示词），另一端是最终输出。
+
+### 设计端到端 eval 的五条建议
+
+1. **先粗糙后精细，别被 eval 拖住**。很多团队几乎被"建 eval 是个数周大工程"的念头吓瘫，迟迟不动手。就像工作流本身要迭代，eval 也要迭代：先放 10、15、20 条样本，写几行代码或者先试着让 LLM 裁判打分，**先拿到指标**。
+2. **指标 + 人眼，混合决策**。初期是"指标 + 你自己看输出"的混合体在驱动判断；eval 越成熟，你可以把越多的信任交给指标，而不必每次改个提示词就把几百条输出读一遍。
+3. **eval 会暴露自己的不足**。常见的场景：你改了系统，感觉"这肯定更好了"，但 eval 分数没涨。这往往是个机会——**要么扩 eval 集，要么换评估方式**，让它更贴近你的真实判断。eval 就是这样一点点变好的。
+4. **用 eval 找下一步做什么**。很多智能体工作流是在自动化"人能做的任务"，所以我会专门找**表现比人类专家差的地方**，那通常就是下一步该发力的地方。
+5. **eval 还能帮你定位"整个系统里最值得改的部件"**。智能体系统部件很多，哪个部件最值得投入时间？能不能做好这件事，是高效开发智能体工作流的关键技能——这就是下一个视频的主题：错误分析。
+
+## 4. 错误分析：先读 trace，再用表格数错误
+
+现实是：你搭好了工作流，它没达到预期（我自己也经常这样）。问题是——**该往哪儿使劲？**
+
+智能体工作流的部件很多，改某些部件比改另一些**划算得多**。所以"选哪里下手"的能力，直接决定你改进系统的速度。而**团队效率与质量的最大预测指标之一，就是能不能跑起一套有纪律的错误分析流程**。
+
+### 4.1 从"漏关键点"倒推：几乎每一步都可能是元凶
+
+以研究智能体为例，前面已经发现它"有时漏关键点"。但这个工作流里**几乎任何一步都可能造成这个结果**：
+
+- 第一步 LLM 生成的**搜索词不好**，搜错了方向，压根没找到对的文章；
+- 或者用的**搜索引擎不行**（搜索引擎很多，我自己常用的就有好几个，好坏差别不小）；
+- 或者搜索没问题，但把搜索结果列表交给 LLM 后，**它没挑好该下载哪几篇**；
+- 或者抓取（web fetch）有问题——假设抓取本身是准的；
+- 或者网页都抓回来了，**LLM 读的时候忽略了文档里的某些要点**。
+
+有些团队凭直觉挑一个部件就开干，有时候运气好，有时候**干了好几个月，整体性能几乎没动**。
+
+正确做法是做错误分析，尤其是**读 trace**——也就是每一步的中间输出——判断**哪个部件的表现明显不如人类专家**，那才是"还有改进空间"的地方。
+
+举个具体例子：
+
+1. 让研究智能体写"黑洞科学近期新闻"，它生成的搜索词是：black hole theory、science、event horizon、telescope、radio……
+2. 请人类专家看这些搜索词合不合理。专家说：还行，跟我自己会搜的差不多。
+3. 再看搜索结果返回的 URL：其中一条是「一名小学生声称破解了 30 年黑洞之谜」，来自 Astro Kid News——**这显然不是最严谨的同行评议文章**。
+4. 把返回的文章整体过一遍，结论是：**博客和大众媒体的文章太多，科学论文太少**，不足以写出你要的研究报告质量。
+5. 再看下一步：LLM 挑出的"最佳五个来源"是 Astro Kid News、SpaceBot 2000、SpaceFun News……（源头就不严谨，后面自然也挑不出好东西。）
+6. 继续看其他步骤的输出。
+
+**就是靠看这些中间输出，你才能对每一步的质量形成感觉。**
+
+术语补充：
+
+- **trace**：一次运行的**所有中间步骤输出的总和**；
+- **span**：**单步**的输出。这个词来自计算机可观测性（observability）领域。
+- 本课程里我更常说 trace，span 说得少一些，但两个词你都会在网上见到。
+
+### 4.2 让它变严谨：用表格数频率
+
+读 trace 能得到"大致感觉"，但要更系统，就得**聚焦在系统做得差的那些案例上**：做得好的先放一边，专门收集一批"最终输出不满意"的例子——这也正是它叫"**错误**分析"的原因：我们就是要看错在哪儿、哪一步该负责。
+
+更进一步，别只靠读，**建一张表格显式计数**。这里的"错误"指：某一步的输出，明显差于人类专家在同样输入下会给出的结果。
+
+表格长这样（以研究智能体为例）：
+
+| 提示词 | 搜索词 | 搜索结果 | 挑五个来源 | 抓取 | 阅读/写作 |
+|---|---|---|---|---|---|
+| 黑洞科学近期进展 | 还行 | 博客/大众媒体太多，科学论文太少 | 受上游拖累 | 正常 | — |
+| 西雅图租 vs 买 | 还行 | 漏了一个知名博客 | — | — | — |
+| 水果采摘机器人 | **太泛** | 也不好 | — | — | — |
+
+**一个容易被忽略的判断原则**：在这个例子里，"挑五个来源"这一步我不会判它错。因为**喂给它的候选全都是不严谨的文章**，它已经在给定选项下尽力了，跟任何人在同样选项下的表现差不多——**上游脏了，不能怪下游**。
+
+数完频率，结论可能是：**对搜索词不满意的比例是 5%，但对搜索结果不满意的比例是 45%**。
+
+看到这个差距，第一件该做的事是回头**复核搜索词是不是真的没问题**（别让"搜索词差"伪装成"搜索结果差"）。但如果确认搜索词没问题、搜索结果确实差，那该改的就是**搜索引擎**：换一个，或者调它能调的参数（返回条数、时间范围等），让它返回更相关、更高质量的结果。
+
+这个分析的价值就在于：它告诉你**这一次该修的是搜索结果，而不是其他部件**。
+
+### 4.3 错误分析的习惯
+
+- 养成**看 trace** 的习惯：搭完工作流，先看每一步的中间输出，理解它到底在干什么、哪步好哪步差。
+- 再用表格做**系统的错误分析**，统计"哪个部件出错最频繁"。
+- 优先级 = **错误频率 × 你有没有改进它的具体想法**。一个部件问题很多但你毫无头绪，优先级可以放低；一个部件错误频发而你清楚怎么改，就该排前面。
+- 复杂度越高的系统越需要这套纪律：可改的地方太多，**挑一个闷头改几周甚至几个月、最后发现整体性能没动**，是最常见的浪费。
+
+## 5. 错误分析的另外两个例子
+
+多看几个例子才能练出手感。这里再看两个：发票处理和客服邮件回复。
+
+### 5.1 发票处理：PDF 转文本 vs LLM 抽取
+
+模块开头说过，这个系统经常把**到期日**搞错。现在做错误分析，要判断责任在谁：
+
+- **PDF 转文本**这一步就错了（文本里日期都不对，人看了也分不清开票日和到期日）；
+- 还是 PDF 转文本没问题，但 **LLM 从文本里抽日期时抽错了**（比如把开票日当成到期日）。
+
+做法：忽略日期抽对的那些，专门找 **10–100 张**抽错的发票，逐张判断责任方，建表计数：
+
+| 发票 | PDF 转文本出错 | LLM 抽取出错 |
+|---|---|---|
+| #1 | | ✓（抽成开票日） |
+| #2 | ✓（日期糊了） | |
+| … | | |
+
+结论可能很清楚：**LLM 抽取造成的错误远多于 PDF 转文本**。那就该把力气花在 LLM 抽取上，而不是去调 PDF 转文本。
+
+这个判断很值钱：没有错误分析，很可能有团队花几周甚至几个月去优化 PDF 转文本，最后发现**对系统整体性能几乎没有影响**。
+
+一个细节：**表底部的百分比加起来不等于 100%**，因为这些错误**不是互斥的**——同一条数据可能两步都错了。
+
+### 5.2 客服邮件：75% 的错误来自 SQL 查询
+
+再看客服邮件回复的工作流：客户发来一封要订单信息的邮件 → LLM 查出订单详情、从数据库取数 → 起草回复，交人审阅。
+
+可能出错的地方有三类：
+
+1. **LLM 写错了数据库查询**，查询发过去没取到客户信息；
+2. **数据库里的数据本身就是错的/脏的**——LLM 写的 SQL 完全正确，但库里的信息不对；
+3. 数据正确，但 **LLM 写的邮件不对劲**。
+
+逐封看最终输出不满意的邮件：
+
+- 第 1 封：LLM 查错了表，取错了数据；
+- 第 2 封：数据库里就是错的；而且在这么差的输入下，LLM 写的邮件也不理想；
+- ……
+
+统计下来可能是：**最主要的错误是 LLM 写 SQL 查询的方式**；数据库基本正确，只有少量脏数据；写邮件这一步也有错，大约 30% 的情况写得不合适。
+
+于是优先级很清楚：**先改 LLM 写查询**，其次改"写最终邮件"的提示词。
+
+这个分析给出的信息量很惊人：系统大部分事情都做对了，但在**做错的那部分里，75% 的问题来自数据库查询**。知道这个，力气就不会白花。
+
+## 6. 组件级 eval：给改进一个干净信号
+
+选定要改的部件之后，除了端到端 eval，还应该**为这个部件单独建 eval**——这样改起来更快。
+
+以研究智能体为例：如果问题出在 web 搜索，那么**每换一次搜索引擎就把整个流程重跑一遍**固然能给出指标，但这种方式**很贵**；而且工作流越复杂，其他部件的随机噪声越大，**搜索质量的一点点提升会被淹没**，你根本看不出来。
+
+替代方案：**只评估 web 搜索这一个部件**。
+
+- 为若干查询准备一份**金标准网页清单**：请专家指出"一个会搜的人应该找到的那些最权威来源"，命中其中任何一篇都算好；
+- 写代码统计 **web 搜索返回的结果里，有多少命中金标准资源**。这就是信息检索里的标准指标（如 **F1 分数**）——不必纠结细节，它的作用就是：给搜索引擎返回的一串网页，和专家认定的金标准做重合度打分。
+
+有了这个，你就可以**快速**判断搜索部件是否在变好：
+
+- 换不同的搜索引擎（Google、Bing、Tavily、You.com 等）；
+- 改返回结果条数；
+- 改要求搜索引擎覆盖的日期范围。
+
+一次只调一个超参数，用组件级 eval 看它有没有涨——比每次都跑端到端便宜得多、也灵敏得多。
+
+当然，**收工之前还是要跑一次端到端 eval**，确认调了半天搜索、整体性能确实上去了。
+
+组件级 eval 的三个好处：
+
+1. 给特定错误**更干净的信号**，避开整体系统的噪声；
+2. 如果项目里不同团队各管一个部件，**每个团队只需要盯自己的一个明确指标**，不必操心别人的部件；
+3. 问题更小、更聚焦，**做得更快**。
+
+所以：决定要改某个部件时，先想想**值不值得给它单独建一个组件级 eval**。
+
+## 7. 怎么把单个组件做得更好
+
+智能体工作流的部件类型差异很大，改进手段也完全不同。这里给几套通用套路。
+
+![图 3：选定组件之后的两套改法](/articles/andrew-ng-agentic-ai-module4-practical-tips/d3_improve_component.png)
+
+*图 3｜非 LLM 部件靠调超参数或直接换供应商；LLM 部件按成本从低到高依次试提示词 → few-shot → 换模型 → 拆任务 → 微调。*
+
+### 7.1 非 LLM 组件：调参，或者换掉
+
+非 LLM 部件包括：搜索引擎、文本检索（RAG 的一部分）、代码执行、单独训练的机器学习模型（语音识别、图像里找人等）。
+
+这类部件通常**有可调参数/超参数**：
+
+| 部件 | 可调的东西 |
+|---|---|
+| Web 搜索 | 返回结果条数、日期范围 |
+| RAG 文本检索 | 相似度阈值、切块大小（chunk size） |
+| 图像找人 | 检测阈值——调灵敏度，在误报和漏报之间取舍 |
+
+另一招是**直接换掉这个部件**：我经常这么干，换不同的 RAG 检索引擎、换不同的 RAG 供应商，看看别人是不是更好。
+
+因为这类部件五花八门，**改进技巧也就更依赖它具体在做什么**，没有统一答案。
+
+### 7.2 LLM 组件：五级手段，从轻到重
+
+对一个 LLM 部件，按代价从低到高依次尝试：
+
+1. **改提示词**：加更明确的指令。
+2. **加 few-shot 示例**：给一个或多个"输入 → 期望输出"的具体例子，让模型照着做。（不清楚的话，深度学习短课里有讲。）
+3. **换模型**：用 AISuite 之类的工具，多模型切换很轻松，然后用 eval 选出最适合你应用的模型。
+4. **拆任务**：如果单步太复杂、一个模型扛不住，就拆成更小的步骤——比如"生成 + 反思"两步，或者拆成两三次调用，每次只做一件容易做对的事。
+5. **微调**：最后手段。比前面几招都复杂、都贵（开发时间成本高），但如果你手上有能用来微调的数据，效果可能远好于只调提示词。
+
+我的习惯是：**把前四招都试透了，才考虑微调**；只有应用已经很成熟、卡在 90% 或 95%、就差最后几个百分点时，才值得训一个自己的模型。
+
+### 7.3 模型直觉：以 PII 脱敏为例
+
+选模型时，**对不同模型"有多聪明、擅长什么"的直觉**非常值钱。直觉从哪来？多试、多看。
+
+先看一个例子：用 LLM 做 **PII（个人身份信息）脱敏**。
+
+场景：你在用 LLM 总结客服通话。一条摘要可能是"2023 年 7 月 14 日，Jessica Alvarez，社保号 ×××，地址 ×××，一张业务支持工单……"。这段文字里全是敏感信息。你想在下游做"客户到底在问什么"的统计分析，所以**必须先把 PII 抹掉**。
+
+提示词大致是：找出下文所有 PII，然后返回脱敏后的文本（用 `[REDACTED]` 之类替换）。
+
+结果差异很大：
+
+- **小模型**（开源权重的 Llama 3.1 这类）可能输出：先列出识别到的 PII（社保号、地址），再给脱敏文本，然后又列一遍。这根本没按要求来（不该列清单），而且**漏掉了人名**，地址也只脱敏了一部分。
+- **更强的前沿模型**（更擅长遵循指令）：PII 列全、脱敏也对。
+
+由此得到的直觉：**前沿大模型通常更擅长"遵循指令"；小模型往往在"回答简单事实问题"上还不错，但遵循复杂指令就吃力。**
+
+各家模型也各有专长：有的更会写代码，有的更会跟指令，有的在某些冷门事实上更准。**你对"哪个模型更聪明、更能跟住哪类指令"的直觉越准，选型就越准。**
+
+### 7.4 练直觉的三个习惯
+
+1. **有新模型就去玩**。每次有新模型发布，我都会去试不同的查询——闭源商用的、开源权重的都试。
+2. **给自己建一套"个人 eval"**。固定一组问题，反复问不同模型，用来校准它们在各类任务上的表现。
+3. **大量读别人的提示词**。这是我花时间最多的一件事：网上公开的提示词会读；也会跟各家公司的朋友（包括前沿模型公司的人）交流、互相看提示词；还会把尊敬的人写的开源包下载下来，翻他们源码里的 prompt。
+
+读得多了，你对"什么模型擅长跟什么指令、什么话该怎么说"的直觉就会长出来。再加上在自己的工作流里多换模型、用 trace 或组件级/端到端 eval 评估，你还会慢慢积累**性能之外的价格与速度取舍**的手感——这也是我常用 AISuite 搭工作流的原因：换模型足够方便，试错成本就低。
+
+## 8. 成本与延迟：先把质量做上去，再优化这两项
+
+我的建议顺序很明确：**先把输出质量做高，成本与延迟放到后面再优化**。
+
+不是因为成本延迟不重要，而是**把质量做上去通常是最难的部分**；等它真的跑通了，再来看这两项。
+
+我自己遇到过几次：工作流上线后用户量涨得比预想快，成本反而成了问题，只好紧急降本——但这是"幸福的烦恼"。所以我对成本的态度是：不忽视，但排在后面；延迟同理，质量优先。
+
+真的到了要优化的时候，方法是**先测量**。
+
+### 8.1 优化延迟：给每一步计时
+
+| 步骤 | 耗时 |
+|---|---|
+| 生成搜索词 | 7 秒 |
+| Web 搜索 | 5 秒 |
+| （中间步骤） | 3 秒 |
+| （中间步骤） | 11 秒 |
+| 写最终文章 | 18 秒 |
+
+看着这张时间表，改进方向就出来了：
+
+- **能并行的就并行**：比如 web 抓取这类步骤，如果还没并行，值得改成并行；
+- **慢的 LLM 步骤换小模型**：7 秒和 18 秒这两个 LLM 环节，试试更小、稍弱一点的模型，看是否足够好；或换一个更快的模型供应商——市面上 LLM API 很多，有些公司用专门硬件把某些模型服务得特别快；
+- 至少，**计时分析**能告诉你该盯哪一步。
+
+### 8.2 优化成本：给每一步算钱
+
+同样的思路，把每一步的**成本**算出来：
+
+| 步骤 | 单次成本（示例） |
+|---|---|
+| LLM 步骤的 token | 平均 0.04 美分 |
+| Web 搜索 API | 每次 1.6 美分 |
+| 其他 API 调用 | … |
+| PDF 转文本 | … |
+| 最终生成文章的 token | … |
+
+不同供应商的计费方式不同：LLM 多按输入/输出 token 计费，很多 API 按调用次数计费，计算型步骤则取决于你为服务器容量付了多少钱。算完这张表，就能看出**哪一步有换更便宜部件/更便宜模型的空间**。
+
+这类基准测试往往非常有启发性，而且经常给出反直觉的结论：**某些步骤根本不值得优化**，因为它们对总成本/总延迟的贡献太小。
+
+所以结论是：**当成本或延迟真的成为问题时，先把每一步的成本和延迟量出来**，你自然就有了"该优化哪个部件"的依据。
+
+## 9. 收尾：构建与分析来回切换
+
+整个模块的技巧，最后可以收敛成两种活动：
+
+- **构建（building）**：写软件、写代码，改系统；
+- **分析（analysis）**：判断下一步该往哪儿改。它经常"不像在推进进度"，但**同等重要**。
+
+我在这两者之间反复横跳，而系统的成熟度决定了分析的精细程度：
+
+1. **先快速搭一个端到端系统**（哪怕粗糙）→ 看最终输出、读 trace，对"哪儿好哪儿差"形成感觉，凭直觉挑部件去调。
+2. **系统稍微成熟** → 不再只靠人眼看几条输出，开始建 eval、备一个 10–20 条的小数据集，至少把端到端性能量化。
+3. **再成熟一些** → 分析变得更有纪律：做错误分析、逐部件统计"导致不合格输出的频率"，据此聚焦。
+4. **更成熟** → 为了在组件层面高效迭代，开始建**组件级 eval**。
+
+这条路径**不是线性的**：调端到端 → 做错误分析 → 改某个部件 → 再调组件级 eval → 又回去调端到端……来回往复。
+
+我观察到**经验较少的团队常见的偏差**：花大量时间在"构建"，在"分析"（错误分析、建 eval）上花得太少。而恰恰是分析，决定了你把时间花在哪儿最值。
+
+最后一个提示：市面上确实有不少工具能帮忙监控 trace、记录运行时、计算成本，也都好用（DeepLearning.AI 的不少短课合作方就提供这类工具）。但我做的智能体工作流大多**非常定制化**，所以我还是会自己写很多 eval——因为我要捕捉的正是"我这个系统特有的、会出错的地方"。工具照用，定制 eval 照写。
+
+![图 1：构建与分析的迭代循环](/articles/andrew-ng-agentic-ai-module4-practical-tips/d1_build_analyze_loop.png)
+
+*图 1｜原型 → 看输出/读 trace → 错误分析计数 → 建 eval → 改进组件，然后回到原型再看一轮；不是直线推进。*
+
+这是五个模块里的第四个。哪怕只落地这个模块里的一小部分做法，你在智能体工作流的实现水平上，也已经领先绝大多数开发者。最后一个模块会讲**构建高度自主智能体的更高级设计模式**。
+
+## 10. 一图速览
+
+| 主题 | 要点 |
+|---|---|
+| **起手式** | 先搭 quick and dirty 原型 → 看输出 → 找出不满意的地方 |
+| **建 eval** | 10–20 条样本就起步；先拿指标，再逐步精细化 |
+| **评估两轴** | 代码/客观 vs LLM 裁判/主观；有 vs 无逐例标准答案（2×2 网格） |
+| **错误分析** | 读 trace/span → 只挑失败样本 → 表格计数 → 频率 × 可改进性定优先级 |
+| **实例数字** | 研究智能体：搜索词不满意 5%、搜索结果不满意 45%；客服邮件：75% 错误来自 SQL 查询 |
+| **组件级 eval** | 金标准网页清单 + F1；单独调参，收工前再跑端到端 |
+| **改组件** | 非 LLM：调超参/换部件；LLM：提示词 → few-shot → 换模型 → 拆任务 → 微调 |
+| **模型直觉** | 前沿模型更会跟指令，小模型更会答事实；PII 脱敏例；多试 + 读别人的 prompt |
+| **成本/延迟** | 质量优先；优化前先给每步计时/算钱，找贡献最大的一步 |
+| **节奏** | 构建 ↔ 分析反复切换；新手通病是只构建不分析 |
+
+<<<en>>>
+
+> Organized from the Feishu doc "20261213- Andrew Ng《Agentic AI》-Module 4学习笔记" — the complete video transcripts of Module 4 of Andrew Ng's Agentic AI short course. The source is an English–Chinese line-by-line transcript with timestamps; this version removes timestamps, merges spoken repetition, and reorganizes the material into 9 topics while keeping every concept and data point. (The auto-captions contain several ASR errors: LLM came through as "OM"/"LMS"/"LM", AISuite as "AI Suite", agentic as "Gentic", Tavily as "Tivoli", and DeepLearning.AI as "DeepMind.ai" — all restored here.)
+
+## Contents
+
+1. [Module Overview: Build a Prototype First, Then Let Evals Steer](#1-module-overview-build-a-prototype-first-then-let-evals-steer)
+2. [Three End-to-End Eval Examples](#2-three-end-to-end-eval-examples)
+3. [Two Axes of Evaluation: A 2×2 Grid and Five Design Principles](#3-two-axes-of-evaluation-a-22-grid-and-five-design-principles)
+4. [Error Analysis: Read Traces, Then Count Errors in a Spreadsheet](#4-error-analysis-read-traces-then-count-errors-in-a-spreadsheet)
+5. [Two More Error-Analysis Examples](#5-two-more-error-analysis-examples)
+6. [Component-Level Evals: A Clean Signal for Improvement](#6-component-level-evals-a-clean-signal-for-improvement)
+7. [How to Actually Make One Component Better](#7-how-to-actually-make-one-component-better)
+8. [Cost and Latency: Nail Quality First, Optimize These Later](#8-cost-and-latency-nail-quality-first-optimize-these-later)
+9. [Wrapping Up: Bouncing Between Building and Analyzing](#9-wrapping-up-bouncing-between-building-and-analyzing)
+10. [Cheat Sheet](#10-cheat-sheet)
+
+## 1. Module Overview: Build a Prototype First, Then Let Evals Steer
+
+When you develop an agentic AI system, **it's hard to know in advance where it will work and where it won't** — and therefore where you should focus your effort. That's why the most common advice is: build a **quick and dirty** system first, run it, look at the output, and find where it isn't working as well as you'd like. Then dig in with focus.
+
+The opposite approach — sitting around for weeks theorizing about how to build it — is usually less useful. Better to build something quickly, in a safe and responsible way that doesn't leak data, and then use that prototype to decide what to do next.
+
+The whole method boils down to two moves:
+
+- **Look at outputs and spot problems**: see what's wrong before theorizing about it.
+- **Build an eval to quantify progress**: put a small evaluation set behind the metric you want to move.
+
+Everything else is a variation on these two: error analysis tells you *which component* to fix, component-level evals tell you *whether that component actually improved*, and cost/latency benchmarks tell you *which step is worth optimizing*.
+
+## 2. Three End-to-End Eval Examples
+
+### 2.1 Invoice processing: is the due date extracted correctly? (with per-example ground truth)
+
+The invoice workflow's task is to extract four required fields and save them into a database record.
+
+Once it's built, start with the simplest thing: grab 10 or 20 invoices and look at the outputs one by one.
+
+Say you go through 20 invoices: invoice 1 is fine; invoice 2 **confused the invoice date with the due date** — and this task specifically needs the due date so payments go out on time; invoices 3 and 4 are fine... but as you keep going, you find **a lot of cases where the dates got mixed up**. So you conclude: this is a common error mode — the system struggles with dates.
+
+Now you have two paths, and you can take both:
+
+1. Change the system so it extracts due dates better;
+2. **Write an eval that measures due-date accuracy.**
+
+By the way, if the failure had been the **biller address** instead (say international billers whose names aren't all English letters), then you'd build an eval for the biller address instead. That's exactly the value of building a rough prototype first: **it helps you decide what is most worth evaluating**.
+
+How to build that eval:
+
+- Find 10–20 invoices and **manually write down the due date** as ground truth, in a standard `YYYY-MM-DD` format (e.g., one invoice is 2025-08-20).
+- To make the output easy to check in code, tell the LLM in the prompt to **always format the due date this way**.
+- Use a regex to pull out just that one date (four digits for year, two for month, two for day) — **the due date is the only date we care about**.
+- Then write code that compares the extracted date to your annotation: equal means correct.
+- With an eval set of about 20 invoices, you can now see whether **accuracy goes up** as you tweak prompts or swap algorithms.
+
+The whole loop in one sentence: **build a system → look at outputs and find what's wrong (e.g., wrong due dates) → put a small eval (20 examples) behind that critical output → let it drive iteration.**
+
+That's what improving an agentic workflow usually feels like: you look at the output, and if you know how to fix it, you just fix it. If it needs a longer process, you put an eval in place and use it to drive development.
+
+Also, **the eval set can grow**: after a while you may find your original 20 examples aren't good enough — they don't cover the cases you care about, or 20 is simply too few. Then keep adding to it over time so it better reflects your own judgment of whether the system is good enough.
+
+### 2.2 Marketing copy assistant: does it respect the length limit? (no per-example ground truth)
+
+The second example is a marketing copy assistant that writes Instagram captions. To keep it simple, say the marketing team wants captions of **at most 10 words**.
+
+The flow: a product image (say a pair of sunglasses) plus a user query ("write a caption to sell these sunglasses") → a large multimodal model looks at the image and the query → it generates a description.
+
+There are many ways this assistant can go wrong, but say you look at the output and find the copy **mostly sounds okay — it's just sometimes too long**:
+
+- Sunglasses: 17 words;
+- Coffee machine: okay;
+- "Stylish": okay;
+- Blue shirt: 14 words;
+- Blender: 11 words.
+
+Conclusion: **the model struggles to respect the length guideline**.
+
+So build an eval around word count:
+
+- Assemble a set of test items (sunglasses, coffee machine, ...), maybe 10–20 of them;
+- Run each through the system and write code to count the words in the output (a few lines of Python);
+- Compare the count to the 10-word limit: exactly 10 counts as correct, increment the counter.
+
+**The key difference from the invoice example**: there is **no per-example ground truth** here. The target is simply 10, the same for every item. In the invoice case, we had to produce a custom label — the correct due date for each invoice — and test each output against that per-example ground truth.
+
+I used a very simple workflow for these captions, but **this style of eval applies to far more complex generation workflows too**.
+
+### 2.3 Research agent: how many key points does it capture? (LLM judge + per-example points)
+
+The third example returns to the research agent we've seen throughout the course. Look at its output across prompts:
+
+- "Recent breakthroughs in black hole science": **it missed a high-profile result** and part of the news coverage → unsatisfactory;
+- "Renting versus buying a home in Seattle": did a good job;
+- "Robotics for harvesting fruit": **it didn't mention a leading equipment company**.
+
+The pattern: **sometimes it misses a key point that a human expert writer would certainly have included**.
+
+So build an eval that measures key-point coverage:
+
+- Prepare a number of example prompts (black holes, harvesting robots, ...);
+- For each topic, have a human write **3–5 "gold standard" talking points** — note this **does** have per-example annotation, since the important points differ by topic;
+- Use an **LLM as judge** to count how many of those points were mentioned. The prompt is roughly: given the essay text and the gold-standard points, determine how many of the five gold-standard talking points appear in the essay;
+- Have it return **a JSON object** with a score from 0 to 5 plus an explanation. That gives every prompt in your eval set a score.
+
+Why an LLM judge here rather than a regex? Because **there are so many different ways to say the same point** that simple pattern matching won't work — "were event horizons adequately mentioned" is a slightly subjective judgment, which is exactly what an LLM judge is for.
+
+## 3. Two Axes of Evaluation: A 2×2 Grid and Five Design Principles
+
+How you build an eval depends on what you see — or worry about — going wrong in your application. But broadly, evaluation has **two axes**.
+
+**Axis one: how you evaluate the output**
+
+- **Write code for an objective eval**;
+- **Use an LLM as judge for a more subjective eval**.
+
+**Axis two: whether you have a per-example ground truth**
+
+Four quadrants, matching the three examples above:
+
+| | Per-example ground truth | No per-example ground truth |
+|---|---|---|
+| **Code / objective eval** | Invoice due date: each invoice has a different real date; compare in code | Caption length: every item's limit is 10 words; a constant target |
+| **LLM judge / subjective eval** | Research agent's gold-standard points: each article has different points; let the judge count hits | Grading charts against a rubric: the same rubric for every chart |
+
+The fourth quadrant (LLM judge, no per-example ground truth) is **grading charts with a rubric** — e.g., the coffee-machine-sales visualization, graded on whether the axis labels are clear, and so on, with **the same rubric for every chart**.
+
+This 2×2 grid is a useful way to think about which kind of eval to build.
+
+![Fig 2: The two axes of evaluation](/articles/andrew-ng-agentic-ai-module4-practical-tips/d2_eval_grid_en.png)
+
+*Fig 2 — X axis: how you evaluate (code / LLM judge). Y axis: ground truth per example. The four cells hold this module's three examples plus rubric-based chart grading.*
+
+One term worth knowing: evals that score the whole system from input to output are called **end-to-end evals** — one end is the input (the user query/prompt), the other end is the final output.
+
+### Five tips for designing end-to-end evals
+
+1. **Quick and dirty is fine to start.** I see a lot of teams nearly paralyzed by the idea that building evals is a multi-week effort, so they take far too long to start. Just as you iterate on the workflow itself, plan to iterate on your evals: put in 10, 15, 20 examples and write some code or try prompting an LLM judge — **just get some metrics**.
+2. **Blend metrics with human eyes.** Early on, your decisions come from the metric plus your own reading of outputs. As evals mature, you can shift more and more trust to the metric instead of reading hundreds of outputs every time you tweak a prompt.
+3. **Evals reveal their own shortcomings.** A common case: you change the system, you feel it must be better, but your eval shows no higher score. That's usually an opportunity — **collect a larger eval set, or change how you evaluate** so it better matches your judgment of which system is actually better. That's how evals improve over time.
+4. **Use evals to find what to work on next.** Many agentic workflows automate tasks humans can do. For those, I look for **places where performance is worse than an expert human** — that's usually where to focus.
+5. **Evals also help you find the most worth-focusing-on piece of the whole system.** Agentic systems have many parts; which one is most productive to improve? Being good at this is a really important skill for efficient development — which is the subject of the next video: error analysis.
+
+## 4. Error Analysis: Read Traces, Then Count Errors in a Spreadsheet
+
+The reality: you built a workflow and it isn't working as well as you wish (this happens to me all the time). The question is — **where do you focus your effort?**
+
+Agentic workflows have many components, and working on some is **far more fruitful** than working on others. So your skill at choosing where to focus makes a huge difference to how fast you improve. And **one of the biggest predictors of how efficient and how good a team is, is whether they can run a disciplined error-analysis process**.
+
+### 4.1 Working backwards from "missing key points": almost any step could be guilty
+
+Take the research agent. We already spotted that it sometimes misses key points. But in this workflow, **almost any step could have caused that**:
+
+- The first LLM generated **bad search terms**, so it searched for the wrong things and never found the right articles;
+- Or the **search engine** itself isn't good (there are many out there, I use several for my own applications, and some are better than others);
+- Or search was fine, but when the list of results was handed to the LLM, **it didn't pick a good handful to download**;
+- Or web fetch has problems — assuming fetching is accurate in this case;
+- Or the pages came back fine, but **the LLM ignored some of the points** in the documents it fetched.
+
+Some teams look at this and pick a component **by gut**. Sometimes that works; sometimes it leads to **months of work with almost no improvement in overall performance**.
+
+Instead of going by gut, run an error analysis — and in particular **read the traces**: the intermediate output after each step. That tells you which component performs **much worse than a human expert would**, which is where the room for improvement probably is.
+
+A concrete walk-through:
+
+1. Ask the research agent to write about recent news in black hole science. It generates search terms like: black hole theory, science, event horizon, telescope, radio...
+2. Have a human expert look at them: are these reasonable terms for writing about recent black-hole discoveries? The expert says they look okay — pretty similar to what a human would do.
+3. Then look at the URLs web search returned. One of them is "an elementary school student claims to crack a 30-year-old black hole mystery," from Astro Kid News — **hardly the most rigorous peer-reviewed article**.
+4. Looking across all the returned articles, you conclude: **too many blogs and popular-press pieces, not enough scientific papers** to support the quality of research report you want.
+5. Look at the next step too: the "best five sources" the LLM picked are Astro Kid News, SpaceBot 2000, SpaceFun News... (with a dirty candidate list, it can hardly do better).
+6. And keep looking at the outputs of the other steps.
+
+**It's by looking at these intermediate outputs that you get a sense of each step's quality.**
+
+Two terms:
+
+- **Trace**: the **whole set of intermediate outputs** from one run;
+- **Span**: the output of **a single step**. The term comes from the computer-observability world.
+- In this course I say trace a lot and span a bit less, but you'll see both online.
+
+### 4.2 Making it rigorous: count frequencies in a spreadsheet
+
+Reading traces gives you an informal feel. To be systematic, **focus on the cases the system does poorly on**: set aside the ones that come out fine, and collect a batch of examples where the final output is unsatisfactory. That's exactly why it's called **error** analysis — we want to look at the errors and find which components are responsible.
+
+Better yet, don't just read — **build a spreadsheet that explicitly counts**. "Error" here means: a step's output is significantly worse than what a human expert would produce for the same input.
+
+Something like this (research agent):
+
+| Prompt | Search terms | Search results | Pick top 5 | Fetch | Read/write |
+|---|---|---|---|---|---|
+| Recent black hole science | fine | too many blogs, too few papers | hurt by upstream | fine | — |
+| Rent vs buy in Seattle | fine | missed a well-known blog | — | — | — |
+| Robotics for fruit harvesting | **too generic** | also poor | — | — | — |
+
+**A judgment call that's easy to miss**: I would *not* mark "pick top five sources" as an error here. **Everything fed into it was already non-rigorous**, so it did about as well as any human could given those options — **don't blame downstream for dirty upstream input**.
+
+After counting, the conclusion might be: **I'm dissatisfied with the search terms 5% of the time, but with the search results 45% of the time**.
+
+Seeing that gap, the first thing to do is **double-check that the search terms really are fine** (don't let bad terms masquerade as bad results). But if the terms are indeed fine and the results are not, then what needs fixing is **the search engine**: swap it, or tune whatever parameters it exposes (number of results, date range) to bring back more relevant, higher-quality results.
+
+The value of this analysis: it tells you that **this time you should fix search results, not some other component**.
+
+### 4.3 Habits of error analysis
+
+- Build the habit of **reading traces**: after building a workflow, look at each step's intermediate output and understand what it's actually doing, and which steps are good or bad.
+- Then do **systematic error analysis** in a spreadsheet: which component fails most often?
+- Prioritize by **error frequency × whether you have concrete ideas for improving it**. A troubled component you have no idea how to fix can wait; a frequently failing component you know how to fix should go first.
+- The more complex the system, the more you need this discipline: with so many things to work on, **picking one, grinding on it for weeks or months, and finding overall performance unchanged** is the classic waste.
+
+## 5. Two More Error-Analysis Examples
+
+You only build the intuition by seeing multiple examples. Here are two more: invoice processing and responding to customer emails.
+
+### 5.1 Invoice processing: PDF-to-text vs. LLM extraction
+
+Earlier we said this system often gets the **due date** wrong. Now run error analysis to assign blame:
+
+- Did **PDF-to-text** already get it wrong (the dates in the text are garbled, so no human could tell invoice date from due date)?
+- Or was PDF-to-text fine, but the **LLM pulled the wrong date** out of the text (e.g., it grabbed the invoice date instead of the due date)?
+
+Method: ignore the cases that got the date right; find **10 to 100 invoices** where it got the date wrong, judge each one, and tally:
+
+| Invoice | PDF-to-text error | LLM extraction error |
+|---|---|---|
+| #1 | | ✓ (picked the invoice date) |
+| #2 | ✓ (dates garbled) | |
+| ... | | |
+
+The conclusion might be clear: **LLM extraction accounts for far more errors than PDF-to-text**. So put your effort into LLM extraction, not into tuning PDF-to-text.
+
+That judgment is worth a lot: without error analysis, a team can easily spend weeks or months tuning PDF-to-text and then find that it **barely moved overall system performance**.
+
+One detail: **the percentages at the bottom don't need to add up to 100%**, because these errors are **not mutually exclusive** — the same record can fail at two steps.
+
+### 5.2 Customer emails: 75% of errors come from the SQL query
+
+Take the customer-email workflow: a customer email asking about an order → the LLM looks up order details, fetches data from the database → drafts a reply for a human to review.
+
+Three classes of failure:
+
+1. **The LLM wrote an incorrect database query**, so the query didn't pull up the customer's info;
+2. **The database itself has bad data** — the SQL was perfectly appropriate, but the information in the database is wrong;
+3. The data is right, but **the email the LLM wrote is off**.
+
+Go through the emails whose final output was unsatisfactory:
+
+- Email 1: the LLM queried the wrong table and pulled the wrong data;
+- Email 2: the database actually has an error — and given that input, the LLM's email was suboptimal too;
+- ...
+
+Tally it up and you might find: the most common failure is **how the LLM writes the SQL query**; the database is mostly correct, with only a little bad data; and the email-writing step is also wrong, roughly 30% of the time.
+
+So the priority is clear: **fix how the LLM writes queries first**, then improve the prompting for the final email.
+
+The information yield is remarkable: the system gets most things right, but **of the things it gets wrong, 75% of the problems come from the database query**. Knowing that keeps your effort from going to waste.
+
+## 6. Component-Level Evals: A Clean Signal for Improvement
+
+Once you've picked a component to improve, then — on top of end-to-end evals — build an eval **for that component alone**, so you can move faster.
+
+Back to the research agent: if the problem is web search, then **re-running the entire workflow every time you change search engines** does give you a metric, but that kind of eval is **expensive**. Worse, in a complicated workflow the noise from other components' randomness will **drown out small improvements** in search quality — you just can't see them.
+
+Alternative: **evaluate only the web search component**.
+
+- For a handful of queries, have an expert write a **gold-standard list of web resources**: the most authoritative sources someone searching the internet really should find; any of them would be a good result;
+- Then write code that counts **how many of the web search outputs match the gold-standard resources**. This is the standard information-retrieval approach (e.g., an **F1 score**) — don't worry about the details; the point is it scores the overlap between the returned list and the expert's gold standard.
+
+With that, you can **quickly** judge whether the search component is improving as you:
+
+- swap search engines (Google, Bing, Tavily, You.com, and others);
+- change the number of results;
+- change the date range you ask the engine to search over.
+
+Tuning one hyperparameter at a time against a component-level eval is far cheaper and far more sensitive than re-running end-to-end evals each time.
+
+Of course, **before calling it done, run an end-to-end eval** to confirm that tuning search for a while really improved overall system performance.
+
+Three benefits of component-level evals:
+
+1. A **cleaner signal** for specific errors, avoiding the noise of the full system;
+2. If different teams own different components, **each team needs only its own clear metric** and can ignore everyone else's;
+3. A smaller, more targeted problem — **faster progress**.
+
+So: when you decide to improve a component, ask whether **a component-level eval is worth putting in place**.
+
+## 7. How to Actually Make One Component Better
+
+Agentic workflows contain very different kinds of components, so the tools for improving them differ a lot. Here are the general patterns I've seen.
+
+![Fig 3: Two ways to improve a component](/articles/andrew-ng-agentic-ai-module4-practical-tips/d3_improve_component_en.png)
+
+*Fig 3 — Non-LLM parts get tuned or replaced. LLM parts go through five levers, cheapest first: prompt → few-shot → swap model → decompose → fine-tune.*
+
+### 7.1 Non-LLM components: tune parameters, or replace them
+
+Non-LLM components include search engines, text retrieval (part of RAG), code execution, and separately trained ML models (speech recognition, people detection in images, etc.).
+
+These usually **have parameters/hyperparameters you can tune**:
+
+| Component | What you can tune |
+|---|---|
+| Web search | number of results, date range |
+| RAG text retrieval | similarity threshold, chunk size |
+| People detection | detection threshold — sensitivity, trading off false positives and false negatives |
+
+The other move is to **replace the component**: I do this a lot — swap in different RAG search engines or RAG providers just to see whether another one works better.
+
+Because these components are so diverse, **the techniques depend heavily on what the component actually does**; there's no single answer.
+
+### 7.2 LLM components: five levers, from cheap to expensive
+
+For an LLM component, try these roughly in order of cost:
+
+1. **Improve the prompt**: add more explicit instructions.
+2. **Add few-shot examples**: give the model one or more concrete input → desired-output pairs to imitate. (If you don't know it, it's covered in deep-learning short courses.)
+3. **Try a different LLM**: with AISuite and similar tools, swapping models is easy, and evals tell you which model fits your application.
+4. **Decompose the task**: if one step is too complex for a single model, split it into smaller steps — e.g., a generation step plus a reflection step, or two or three calls that each do one thing accurately.
+5. **Fine-tune**: the last resort. It's considerably more complex and more expensive in developer time than the rest, but with suitable data it can beat prompting alone by a wide margin.
+
+My habit: **exhaust the first four before fine-tuning**. I only train a custom model on more mature applications, when I'm stuck at, say, 90% or 95% and really need to eke out the last few percentage points.
+
+### 7.3 Model intuition: the PII redaction example
+
+When choosing a model, **good intuition about how capable different models are** is extremely valuable. Where does intuition come from? Trying things and reading.
+
+Here's an example: using an LLM to **redact PII** (personally identifiable information).
+
+Scenario: you're using an LLM to summarize customer calls. One summary might read "On July 14, 2023, Jessica Alvarez, social security number ×××, address ×××, a business support ticket...". This text is full of sensitive information. You want to run downstream statistical analysis on what customers are calling about, so **you must strip the PII first**.
+
+The prompt is roughly: identify all cases of PII in the text below and return the redacted text (replacing them with `[REDACTED]` or similar).
+
+The results differ sharply:
+
+- A **smaller model** (an open-weight Llama 3.1-class model) might output: first a list of the PII it found (SSN, address), then the redacted text, then another list — **not following the instructions at all** (it shouldn't list anything), plus **it missed the name**, and it only partially redacted the address.
+- A **stronger frontier model** (better at following instructions) gets it right: all PII listed and all of it redacted.
+
+The intuition: **larger frontier models tend to be much better at following instructions, while smaller models can be good at simple factual questions but struggle with complex instructions.**
+
+Models also specialize: some are better at coding, some at instruction-following, some at particular niche facts. **The better your intuition about which models are more capable and which instructions they can follow, the better your model choices.**
+
+### 7.4 Three habits that build that intuition
+
+1. **Play with new models.** Whenever a model is released, I try it out with different queries — closed-weight proprietary and open-weight alike.
+2. **Keep a personal eval set.** A fixed set of questions you ask many different models, to calibrate how they do across task types.
+3. **Read other people's prompts — a lot.** This is something I spend a lot of time on: prompts people publish online; conversations with friends at various companies, including frontier labs, sharing prompts back and forth; and downloading open-source packages from people I respect to dig through the prompts the authors wrote.
+
+Do this enough and you'll develop intuition for what models are good at following which instructions — and, combined with swapping models in your own workflows and evaluating with traces or component-level/end-to-end evals, a feel for **price and speed trade-offs** too. It's also why I build workflows with AISuite: swapping models is easy, so experimenting is cheap.
+
+## 8. Cost and Latency: Nail Quality First, Optimize These Later
+
+My advice on sequencing is unambiguous: **get high-quality output first; optimize cost and latency later.**
+
+Not because cost and latency don't matter, but because **getting quality high is usually the hardest part**; once it really works, turn to the other two.
+
+I've had this happen a few times: we shipped a workflow, it got more users than expected, cost became a real problem, and we scrambled to bring it down — a good problem to have. So I worry about cost late; not that I ignore it, but it sits lower on the list. Same for latency: I care, just less than output quality.
+
+When you do get there, the method is **measure first**.
+
+### 8.1 Optimizing latency: time every step
+
+| Step | Time |
+|---|---|
+| Generate search terms | 7 s |
+| Web search | 5 s |
+| (intermediate step) | 3 s |
+| (intermediate step) | 11 s |
+| Write the final essay | 18 s |
+
+The timeline points at the fixes:
+
+- **Parallelize what can be parallelized**: web fetch and similar steps, if not already parallel, are worth running concurrently;
+- **Use smaller models for slow LLM steps**: for the 7-second and 18-second LLM calls, try a smaller, slightly less capable model to see if it's still good enough — or find a faster provider. There are many LLM APIs out there, and some companies have specialized hardware that serves certain models much faster;
+- At minimum, **timing analysis** tells you which step to work on.
+
+### 8.2 Optimizing cost: price every step
+
+Same idea, but compute the **cost** of each step:
+
+| Step | Cost per call (example) |
+|---|---|
+| Tokens for one LLM step | 0.04 cents on average |
+| Web search API | 1.6 cents each |
+| Other API calls | ... |
+| PDF-to-text | ... |
+| Tokens for the final essay | ... |
+
+Pricing models differ: LLM providers usually charge per input/output token, many API providers charge per call, and compute steps depend on how you pay for server capacity. With the table in hand, you can see **where a cheaper component or cheaper model is available**.
+
+These benchmarking exercises are often very clarifying, and frequently counter-intuitive: **some steps aren't worth optimizing at all**, because they contribute so little to total cost or latency.
+
+So: **when cost or latency becomes a problem, measure the cost and latency of every step first** — that alone gives you the basis for deciding what to optimize.
+
+## 9. Wrapping Up: Bouncing Between Building and Analyzing
+
+All the tips in this module collapse into two activities:
+
+- **Building**: writing software, writing code to improve the system;
+- **Analyzing**: deciding where to focus your build effort next. It often doesn't *feel* like progress, but it's **equally important**.
+
+I bounce between the two constantly, and the maturity of the system determines how refined the analysis gets:
+
+1. **Build a quick end-to-end system** (even rough) → look at final outputs and read traces to get a feel for what's good and bad, and pick components to tune by gut.
+2. **As it matures a little** → go beyond eyeballing a few outputs: start building evals and keep a small dataset of 10–20 examples, at least to compute end-to-end metrics.
+3. **More mature still** → analysis gets more disciplined: do error analysis, count how often each component produces subpar output, and focus accordingly.
+4. **Even more mature** → to drive efficient component-level improvement, build **component-level evals**.
+
+The path is **not linear**: tune the end-to-end system → error analysis → improve a component → tune component-level evals → back to end-to-end... back and forth.
+
+The common mistake I see in **less experienced teams**: lots of time building, far too little analyzing (error analysis, building evals). Yet analysis is exactly what tells you where your build time is best spent.
+
+One last tip: there are quite a few tools for monitoring traces, logging runtime, computing costs, and so on — and they work well (several DeepLearning.AI short-course partners offer them). But most agentic workflows I work on are **pretty custom**, so I still write a lot of custom evals myself — because I want to capture the specific things that go wrong in *my* system. Use the tools, and still write the custom evals.
+
+![Fig 1: The build / analyze loop](/articles/andrew-ng-agentic-ai-module4-practical-tips/d1_build_analyze_loop_en.png)
+
+*Fig 1 — Prototype → read outputs and traces → error analysis → build evals → improve a component, then loop back to the prototype. It is not a straight line.*
+
+This is the fourth of five modules. If you implement even a fraction of the ideas here, you'll be well ahead of the vast majority of developers in your sophistication at implementing agentic workflows. The final module covers **more advanced design patterns for building highly autonomous agents**.
+
+## 10. Cheat Sheet
+
+| Topic | Key point |
+|---|---|
+| **Starting move** | Build a quick-and-dirty prototype → look at outputs → find what's unsatisfactory |
+| **Build evals** | 10–20 examples is enough to start; get metrics first, refine later |
+| **Two axes** | Code/objective vs LLM judge/subjective; with vs without per-example ground truth (2×2 grid) |
+| **Error analysis** | Read traces/spans → focus on failures → tally in a spreadsheet → prioritize by frequency × fixability |
+| **Numbers to remember** | Research agent: 5% bad search terms vs 45% bad search results; customer email: 75% of errors from the SQL query |
+| **Component evals** | Gold-standard resource list + F1; tune one component at a time, then re-check end-to-end |
+| **Improving components** | Non-LLM: tune hyperparameters / replace; LLM: prompt → few-shot → swap model → decompose → fine-tune |
+| **Model intuition** | Frontier models follow instructions better, small models answer facts fine; PII example; play with models + read others' prompts |
+| **Cost/latency** | Quality first; before optimizing, time and price every step and find the biggest contributor |
+| **Rhythm** | Alternate building and analyzing; the beginner's trap is building without analyzing |
