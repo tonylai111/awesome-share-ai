@@ -1,0 +1,1140 @@
+---
+title:
+  zh: "Hamel Husain《AI Evals》学习笔记：从看数据到让 judge 做决定"
+  en: "Hamel Husain on AI Evals: From Reading Data to Trusting Your Judge"
+description:
+  zh: "把 50 分钟实战访谈与 15 分钟概念速览合成一份：trace 怎么读、错误怎么归类、什么时候该建 eval、judge 如何用人工标签校准、TPR/TNR 为何胜过 agreement，以及上线后的 guardrails 与自动化闭环。配五张手绘流程图。"
+  en: "A restructured bilingual study note merging Hamel Husain's 50-minute practical interview and 15-minute concept crash course: how to read traces, code failures, decide when an eval is worth building, calibrate a judge with human labels, and why TPR/TNR beats agreement. Five hand-drawn diagrams."
+date: "2026-12-12"
+tags: [ai-evals, hamel-husain, llm, learning-notes]
+category: ai
+readingMinutes: 22
+---
+
+<<<zh>>>
+
+> 整理自两支 Hamel Husain 的视频：Peter Yang 频道访谈《AI Evaluations Clearly Explained in 50 Minutes (Real Example)》与 Hamel 频道《AI Eval Concepts Explained in 15 Minutes》。原文为中英逐段对照 + 时间戳，本整理版去除时间戳、合并口语重复，按 12 个主题重新组织，完整保留全部知识点、数字与操作细节；15 分钟版的内容按主题并入对应章节，不再单列附录。
+
+## 目录
+
+1. [模块总览：eval 不是分数，是做决定的依据](#1-模块总览eval-不是分数是做决定的依据)
+2. [边界：产品评估不是模型榜单](#2-边界产品评估不是模型榜单)
+3. [看数据：trace 是什么，又从哪儿来](#3-看数据trace-是什么又从哪儿来)
+4. [把笔记变成可排序的错误清单](#4-把笔记变成可排序的错误清单)
+5. [该不该建 eval：三条准入线](#5-该不该建-eval三条准入线)
+6. [建 judge：先让它学会人类的判断](#6-建-judge先让它学会人类的判断)
+7. [判定：二元结果与混淆矩阵](#7-判定二元结果与混淆矩阵)
+8. [上线之后：三种落位与持续标注](#8-上线之后三种落位与持续标注)
+9. [迷思与取舍](#9-迷思与取舍)
+10. [自动化改进：把循环关起来，人别下车](#10-自动化改进把循环关起来人别下车)
+11. [收尾：eval 不能脱离看数据](#11-收尾eval-不能脱离看数据)
+12. [一图速览](#12-一图速览)
+
+
+## 1. 模块总览：eval 不是分数，是做决定的依据
+
+这一整套方法的骨架只有两句：
+
+- **看数据，找到具体失败**：先读 trace、写现象、归类、计数，把"感觉不对"变成"哪类错误最多"。
+- **让指标替你做决定**：只对值得反复验证的判断建 eval，用人工标签把 judge 校准到可信，再让它进 CI、进线上。
+
+两支视频走的是同一条路：从 trace 开始，到 judge 上线，最后人仍然留在回路里。下面按这条路径展开，最后一章是一图速览。
+
+访谈一开始就把靶子立出来了：**当你看到平均分 3.2 对 3.7，没人知道这到底意味着什么。**
+
+它不可行动。团队只会说"好像是在变好"，但实际上根本没人知道它究竟有没有变好。这种分数制造的是**假精度**——看起来科学，其实谁也无法据此做决定。
+
+Hamel 的判断更直接：
+
+> 如果人们不信任你的 evals，他们也不会信任你。你就完了。
+
+而让人不信任的方式，通常是两件事叠在一起：指标本身没测对东西，以及你拿一个谁都不理解的分数往上汇报。
+
+这篇访谈的价值在于，它没有停在"要建 eval"这种口号上，而是用一个真实产品，在 50 分钟里把整条链路演了一遍：怎么看数据、怎么归类、怎么决定该不该建 eval、怎么校准 judge、怎么上生产。
+
+而贯穿始终的核心结论只有一句：**最值钱的一步是看数据，而这一步恰恰是所有人都会跳过的。**
+
+
+## 2. 边界：产品评估不是模型榜单
+
+### 2.1 产品评估 vs 基础模型榜单
+
+两支视频都从同一个区分开始，15 分钟版把比喻讲得更清楚：
+
+- **基础模型指标是"通用智能测试"**——就像 SAT 或智商测试，测的是模型有多聪明。典型例子是 MMLU、Terminal Bench、人文学科那类题库。
+- **产品评估测的是"你的任务做没做成"**。电商示例：用户说"取消我的订单"，请求进你的 agent，中间可能取上下文、可能多次调 LLM，最后落到一个可衡量的结果——订单到底取消了没有？
+
+呈现方式也不同。榜单通常画成**帕累托图**：Y 轴性能、X 轴成本（两轴可以互换，意思一样）。
+
+这个权衡在 AI 领域天然存在：想得越久、烧的 token 越多，任务表现往往越好，所以那条曲线是有形状的。
+
+但一换成产品评估，**这张帕累托会整个重排**：原来趴在下面的一些灰点会升上来。原因很简单，你的具体任务和通用智能测试不是一回事——模型在 MMLU 上强，不代表它知道该不该给这个用户转人工。
+
+| | 基础模型榜单 | 产品评估 |
+|---|---|---|
+| 测什么 | 通用智能（SAT／智商测试类比） | 你的产品在具体任务上成不成 |
+| 典型形式 | 帕累托图：性能 vs 成本 | 二元结果 + 混淆矩阵 |
+| 拿它做什么 | 选模型、看成本上限 | 决定能不能上线、下一步修什么 |
+
+一句话：**榜单是选型的起点，不是结论。模型定下来之后，你那根曲线得自己重画。**
+
+### 2.2 迷思：新项目先定通用指标
+
+**迷思一：新项目应该先定 helpfulness、toxicity 这类通用指标。**
+
+错。而且这是很多厂商在卖的东西：你什么都不用管，插上就能用，我们给你一个仪表盘。
+
+问题在于：**通用 prompt 通常对不上你应用里真正最重要的那些问题。** 它们太泛，会把你带偏，还浪费你大量心力——你花在解读仪表盘、开会对齐仪表盘、给仪表盘赋予意义上的精力，本可以全部投到真实问题上。
+
+那通用指标完全没用吗？不是。有一个"进阶用法"：等你学会错误分析之后，可以拿幻觉分给**所有** trace 打分，然后**按分数排序**，再用它做**智能采样**，去看高分那一端有没有值得注意的东西。有时候真能挖到东西，有时候挖到的不是幻觉而是别的问题。
+
+结论：**可以拿通用分当采样工具，但绝不要直接汇报它们。**
+
+
+## 3. 看数据：trace 是什么，又从哪儿来
+
+### 3.1 trace 里有什么
+
+案例公司叫 **Nurture Boss**，是一个 AI 驱动的物业管理助理（leasing assistant），帮公寓租赁团队接住户和潜在住户的电话、邮件与短信。
+
+Hamel 喜欢拿它当教材，原因很实在：**它足够脏、足够复杂，所以够真实。** 很多演示用的是玩具例子，看着漂亮，但听众没法把方法迁移到自己的复杂应用上。
+
+用的观测平台是 **Braintrust**（市面上常见的还有 LangSmith、Arize 等）。Nurture Boss 早期就用 Braintrust，数据也在那里做了脱敏。
+
+**trace 是什么**，Hamel 没有给定义，而是直接打开一条给人看：它是某一次交互的完整日志，包含用户看得到的部分，也包含用户看不到的内部过程。
+
+一条 trace 里通常有：
+
+| 组成 | 内容 |
+|---|---|
+| 系统提示词 | "你是 The Arrow 公寓的租赁团队成员……"，含维护请求、看房预约、申请等各种处理规则 |
+| 用户消息 | 例如"你们这栋楼在哪" |
+| 工具调用 | 例如 `get_communities_information`，返回小区信息 |
+| 助手回复 | 基于工具结果生成的回答，如"Arrow 位于某地址" |
+| 失败点 | 用户说"我想看两居室，有什么可选的"，对话**直接断了**——这是系统内部错误，但没有暴露给用户 |
+
+最后这一条很关键：**很多错误在用户界面上是"安静地消失"的。** 如果不看 trace，你永远不会知道它发生过。
+
+### 3.2 人工看 100 条：只记录，不解决
+
+Hamel 对 Nurture Boss 的负责人 Jacob 提出的方案，听起来非常不像"咨询顾问该干的事"：
+
+> 我们一起看大约 100 条 trace，把出问题的地方写下来。第一条可能很痛苦，但我们会越看越快，到第十条就很快了。
+
+Jacob 的反应是可以想象的：我请你来做 evals，你却像只猴子一样盯着一堆数据看，这到底有什么用？这是一笔很贵的咨询。
+
+**一小时后，100 条看完了。** 结论是：他们知道了非常多东西，比任何"把幻觉分、毒性分、连贯性分一股脑丢上去"的自动化方案能给到的洞察都要多得多。
+
+这里有三条操作纪律，值得单独抄下来：
+
+1. **只记录现象，不做根因分析。** 看到对话断掉，就写"有一个错误没有暴露给用户，对话死胡同"。不要试图解释为什么，也不要写解决方案。原话是："我不是在 debug，我只是在记录它为什么会发生。"
+2. **第一遍一定慢，第十遍就快了。** 前几条的笨拙是必要成本，不要因为慢就放弃这个方法。
+3. **必须自己动手。** 你可以用 AI 帮你**分析**这批笔记，但**看数据**这一步不能外包。跳过它，后面全歪。
+
+### 3.3 四种采样手段：随机、聚类、统计、合成
+
+前面说"看 100 条 trace"，但没回答一个更实际的问题：**这 100 条从哪儿来？** 一直随机抽查，时间会全花在重复的东西上。
+
+15 分钟版给了四件工具：
+
+| 手段 | 怎么用 | 什么时候用 |
+|---|---|---|
+| **随机采样** | 纯随机抽 trace 看 | 起步阶段；你在探索"自己不知道的未知"，学到最多 |
+| **聚类** | 把轨迹按相似主题分组，逐组看 | 想更有条理地扫一遍哪里会坏 |
+| **统计分析** | 数轮数、响应时长、工具调用次数，找异常值 | 手上已有假设，想找线索 |
+| **合成数据** | 只造输入，丢进真系统跑出真 trace | 真实数据太少的场景：冷门意图、边界情况 |
+
+用哪种取决于你的熟悉程度：**刚开始多做探索（随机），对数据集越熟，越可以用更多信号（聚类、统计、按高分排序）。但任何时候都要保留一定比例的探索。**
+
+关于合成数据，有两个容易做错的地方：
+
+1. **不要人工构造整条轨迹。** 你只造**输入**——一条用户消息，或者你的 AI 系统会收到的任何东西——然后把它丢进真实系统，**跑出真 trace**，再做人工审。
+2. **AI 造的输入太干净。** 你让它生成"取消订单 42"，它会很乐意；但真实用户说的是"麻烦把那个蓝色的订单取消掉"——**里面根本没有订单号**。所以造合成数据时要刻意把场景铺开：发货前取消 vs 发货后取消、订单号不清、指代不明，这些都是真实世界会发生的混乱。
+
+合成数据另一个真正值钱的地方是 **RAG 的检索评估**，而且是反着做的：拿一份文档（比如退货政策），让 LLM 生成一个"能被这份文档回答的问题"（比如"退货期限是多久"），然后把这份文档当成该问题的正确答案，你就得到了一条自带 ground truth 的检索测试用例，不用人工标。
+
+
+## 4. 把笔记变成可排序的错误清单
+
+### 4.1 open codes → axial codes
+
+看完 100 条，你手上是一堆散乱的笔记。下一步是把它变成可统计的东西。
+
+具体做法土得不能再土：**把所有 trace 和笔记导进一个电子表格**（Hamel 用的是 Google Sheets），笔记放 A 列。
+
+然后他把这批笔记交给 LLM，提示词大致是：
+
+> 这是一个 CSV，其中有一个嵌套字段 `zenote`，里面是我对 LLM 日志做的 open codes（开放编码）。请提取 `zenote` 里所有的 open codes，并提出 5-6 个可以归类的 axial codes（轴心编码）。
+
+**open code / axial code 是社会科学的旧术语**，机器学习领域也用了很多年。用这套词的好处是：LLM 完全知道你指的是什么方法，不需要你解释半天。当然你也可以直接说"帮我归类"，效果差不多——**重点不是术语，是尽快拿到价值。**
+
+Hamel 最后收敛出的类别是这六种：
+
+| 类别 | 说明 |
+|---|---|
+| 看房预约 / 改期问题 | tour scheduling、rescheduling 出错 |
+| 人工转接 / transfer 问题 | 该转人工却没转，或反复确认要不要转 |
+| 输出格式错误 | 例如在短信里塞了 markdown 语法 |
+| 对话流程问题 | 对话突兀、来回兜圈子 |
+| 承诺未兑现 | 答应了改期却没做之类的空头承诺 |
+| 以上都不是 | Hamel 平时会留这个兜底类，演示里为简化省略了 |
+
+他特别提到：LLM 给的第一版分类不一定合意，他自己来回改了几轮才定下来。**这一步人的判断不能省。**
+
+归类本身也不需要写代码——Google Sheets 里有现成的 AI 公式，写一句"把下面这条笔记归到这些类别之一"就能批量跑。Hamel 用它有两个理由：**轻量、人人看得懂**。如果一上来就写代码，很多人会觉得"这得是软件工程师才能干"，而实际上整条链路用英语就够了。
+
+### 4.2 透视表把错误排出优先级
+
+分类完之后，用**数据透视表**数一下每类出现了多少次。
+
+这一步只花几分钟，但它把"一团乱麻"变成了"我知道我有哪些问题，从哪儿开始"。演示里能直接看出：**对话流程问题出现得相当多，人工转接问题也不少。**
+
+有意思的是，Hamel 说其实在你数完之前，**你的直觉已经知道了**——看完 100 条，你心里大概已经在喊"这个转人工必须马上修"。透视表的作用不是替你发现新大陆，而是给你一个可以拿出去说的、有依据的排序。
+
+到这里，evals 的前半段（也就是 Hamel 认为最值钱的那半段）已经走完了，而且**没有用到任何 eval 工具**。
+
+![图 1　把 100 条 trace 变成一张可排序的表](/articles/ai-evals-hamel-husain/d2_coding_to_pivot.png)
+
+*图 1　把 100 条 trace 变成一张可排序的表*
+
+
+## 5. 该不该建 eval：三条准入线
+
+### 5.1 先修，还是先建
+
+接下来是个真问题：手里有一堆问题，是该直接修，还是先给它们建 eval？
+
+Hamel 的答案是：**先看这个错误值不值得建 eval。** 演示里的第一个案例很典型：
+
+当时最突出的问题是**日期处理**——用户要预约，AI 总是把日期搞错。原因简单到可笑：**LLM 不知道今天几号，而提示词里忘了写。**
+
+> 那你真的需要为这个建 eval 吗？也许不需要。
+
+补上当天日期，问题基本就消失了。为它建一套 judge 反而是浪费。
+
+这背后是一个**成本收益权衡**：eval 本身有成本（写 prompt、标数据、校准、维护），只有当错误足够主观、足够难定位、且会反复出现时，才值得上 judge。
+
+Hamel 把 eval 分成两类，这个划分贯穿后面所有讨论：
+
+| 类型 | 特点 | 成本 |
+|---|---|---|
+| **code-based eval** | 写断言就行，有客观正确答案，例如"输出的日期是否等于预期日期" | 很低 |
+| **LLM as judge** | 让模型判断主观质量，例如"这次该不该转人工" | 高得多，但能覆盖主观问题 |
+
+对应还有一对术语：有标准答案的叫 **reference-based eval**，没有的叫 **reference-free eval**。
+
+日期那个问题，最后就是用 code-based 的方式测的：准备一组测试用例，断言输出日期是否匹配预期。而**人工转接**这类问题不一样——团队本来有规则，但模型就是做不好，也很难说清"什么时候该转"，这正好是 LLM judge 的用武之地。它虽然贵，但会被反复迭代使用，价值能摊薄成本。
+
+### 5.2 两种 eval：code-based 与 LLM judge
+
+（见上一节表格。）这里要补充的是人们对 LLM judge 最常见的怀疑，也是访谈里最有价值的一段对话。
+
+> 大家做 LLM judge 的方式，通常就是再叫一个 LLM 来判断前一个 LLM 的输出好不好。这应该让你警觉：凭什么它说了算？
+
+Hamel 完全同意这种怀疑：**你有理由极度怀疑它。** 但这个问题有解，答案是——
+
+> 你可以测量这个 judge。
+
+也就是说，**judge 本身也是要被评估的对象**。这是一个元评估（meta-evaluation）问题：先证明 judge 的判断和人类判断足够接近，然后才允许它上岗。
+
+为什么这一步不能跳？因为一旦你有一堆没校准的 judge 在跑，把它们的分数放上仪表盘，给 stakeholder 看，那么当现实和指标的差距大到某个程度时，**没有人会再信任你**。而"没人信任"这件事，在组织里是不可逆的。
+
+### 5.3 值得建的三条准入线
+
+15 分钟版把"该不该建"讲成了可以直接照着问的三句话：
+
+1. **你能观察到它。** 你在 trace 里看到了这个问题，或者你能在自己的系统里复现它。
+2. **它会重复发生，而你现在修不了。** eval 的回报来自"反复验证同一个判断"；一次性 bug 直接修掉就行。
+3. **它能指导一个产品决策。** 你必须先说清"到什么程度算够好、可以上线"，并把这个阈值写进 eval 里。
+
+三条里有任何一条不满足，就先别建。
+
+配套的两个反面提醒，和前面是同一件事的两种说法：
+
+- **别用泛化指标。** 4.2 分和 4.5 分差在哪？没人说得清，也没法据此行动。要测就测**你产品里那个可处理的具体失败**（比如"这次该不该转人工"）。
+- **别为每个问题都建 eval。** eval 有建造成本，更有维护成本；预算有限，先挑最贵的那类错误。
+
+顺带一个允许的例外：**你可以担心还没发生的问题**——但前提是你得能在系统里把它复现出来。复现不出来，那就不是 eval 的活，是想法的活。
+
+
+## 6. 建 judge：先让它学会人类的判断
+
+### 6.1 judge 本身也要被测量
+
+好消息是，校准 judge 需要的材料你**已经有了**——就是前面人工标注的那 100 条 trace。
+
+你在做 open coding / axial coding 的时候，其实已经产生了**带人工标签的测试集**。比如：如果这条 trace 被归到"人工转接问题"，那么它的人工标签就是"有 handoff 错误 = true"，否则 false。
+
+于是校准就变成一件很朴素的事：**让 judge 跑这批有标准答案的数据，看它和人类标签有多接近。**
+
+Hamel 用的说法是"judge 够不够好"，衡量标准就是**它和人类标签的吻合程度**。
+
+### 6.2 从最笨的 prompt 开始
+
+演示里 Hamel 写的第一个 judge prompt，被他称为"最笨的 prompt"：
+
+> 我不是说这是个好 prompt，它就是个 prompt。重点不是找什么魔法模板，而是开始迭代。
+
+这个 prompt 做的事很明确：
+
+- 说清任务：你在给一个租赁助理打分，判断这次交互是否存在**转人工失败**
+- 罗列失败情形：一共**七种**，比如"用户明确要求转人工，但被忽略"，或"反复来回确认太多次"
+- 补一句什么情况不算失败（完整性考虑）
+- **要求只输出 true 或 false，二元**
+
+然后这条 prompt 被做成表格里的一个 AI 公式，作用在每条 trace 上，输出一列 true/false。旁边就是人工标签列（由 axial code 直接推导：是"human handoff"类就是 true，否则 false）。
+
+两列并排，就能看出 judge 和人多接近。
+
+### 6.3 train / dev / test：防过拟合的完整流程
+
+前面提过一句"加 few-shot 会过拟合"，这里给的是完整流程。把带人工标签的数据切成三份：
+
+| 切分 | 用途 | 规模 |
+|---|---|---|
+| **train** | 抽出来当 few-shot 例子，塞进 judge prompt | 少量，几条够用 |
+| **dev** | 反复调 prompt：跑一遍、看人机哪几行不一致、改、再跑 | 约 40% |
+| **test** | 只留到最后跑一次，做终审 | 剩下的 |
+
+判读方式很直接：**dev 上一致率很高、test 上一跑就崩 = 你过拟合了**（judge 把那几条例子背下来了，而不是学会了规则）。test 上仍然好 = 你现在可以信它。
+
+所以"改 prompt"这个动作是有边界的：**只能在 dev 上磨，磨到满意为止，然后动 test 一次。** 一直磨 test，等于把它变成第二个 dev，你就再也没有验证集了。
+
+![图 4　judge 凭什么可信：train / dev / test 三分法](/articles/ai-evals-hamel-husain/d4_judge_trust.png)
+
+*图 4　judge 凭什么可信：train / dev / test 三分法*
+
+
+## 7. 判定：二元结果与混淆矩阵
+
+### 7.1 为什么二元评分胜过 1-5 分
+
+这一段是整场访谈里态度最强硬的部分，值得完整保留。
+
+> 对 LLM judge 来说，99% 的情况下你都应该输出二元分。不要搞 1-5 分或者什么标尺。
+
+三个理由：
+
+1. **LLM 不擅长连续打分。** 它对"3 分和 4 分"的边界没有稳定共识。
+2. **输出不可解读。** 3.2 对 3.7 到底谁更好？没人知道，也就无法行动。
+3. **你在用分数逃避决策。** 真正要回答的问题是"这个功能够不够好，能不能上线"，答案是或不是。**做决定。**
+
+Hamel 的原话很刺：
+
+> 当你试图躲在一个分数后面，你其实没有在做决定。
+
+他还说这本质上是"伪科学"和"假精度"——毕竟人类自己都分不清 3 分和 4 分的差别。
+
+需要留的例外：**当你深入到很窄的组件级评估时，分数是有意义的。** 比如检索、搜索这类有明确排序质量的模块。但作为整体判断的 judge，不要用分数。
+
+另一个实操建议：**输出结构化结果，两个字段——一个解释，一个二元分。** 解释用来帮你 debug 模型到底在想什么；只有分数的话，出了问题你不知道从哪下手。
+
+演示里为了简单只输出了 true/false，因为表格里的模型能力有限、给解释会跑偏。但正式做法应该是"解释 + 二元"。
+
+### 7.2 agreement 指标陷阱
+
+这是整场访谈最容易被忽略、也最容易踩的坑。
+
+直觉上，衡量 judge 好不好，算一下它和人类判断的**一致率（agreement）**就行了。听起来非常合理。
+
+**但 agreement 会骗人。** 原因在于错误的分布：
+
+> 大多数错误不在长尾里。比如转人工错误，它可能只在 10% 或 15% 的对话里发生。
+
+那么设想一个系统，实际错误率是 10%。一个**永远说"没问题"的 judge**，它的 agreement 是 90%。
+
+> 90% 的一致率，纸面上看起来非常好。你走进 stakeholder 会议说"我的 judge 有 90% 一致率"，听起来很棒。其实可能非常糟。
+
+Hamel 给产品经理的建议是一句可以直接背下来的话：
+
+> 只要你看到 agreement 这个词，就该停下来问一句：真的吗？让我再挖一下。
+
+具体怎么问：**"一致率 90%，那基线错误率是多少？"** 如果对方回答 10%，你就知道这个 90% 毫无信息量。
+
+他说这在真实团队里极其常见——大家只有一个 agreement 指标，没有 TPR，所以他特意把这件事讲重。
+
+### 7.3 改用 TPR 与 TNR
+
+正确的做法是同时看两个量：
+
+| 指标 | 含义 | 别名 |
+|---|---|---|
+| **TPR**（真阳性率） | 错误**真的发生**时，你成功抓到的比例 | 敏感度、召回率 |
+| **TNR**（真阴性率） | 错误**没有发生**时，你正确判定"没问题"的比例 | 特异度 |
+
+这两个量比 agreement 好，是因为**它们会暴露问题**：只要其中一个很差，你立刻知道 judge 在哪个方向上失灵。
+
+最直观的看法是**混淆矩阵**。演示里的数据（100 条 trace）：
+
+- 人工判"无错"的有 **91 条**；judge 也判"无错"的有 **73 条**，但 judge 误报"有错"的有 **18 条**
+- 剩下是人工判"有错"的那部分，看 judge 抓到了多少（对角线另一格）
+
+于是 TNR 大约是 73/91 ≈ **80%**，而**每一百条里会有 18 条被误判成错误**。这个数字一摆出来，讨论立刻变得具体：这个误报率，我们能接受吗？
+
+Hamel 坦言，TPR/TNR 这两个概念对大多数人来说需要一段时间才能"咔哒"一下想通，连他自己做了这么多年，有时也要重新想一想。所以他建议：**别只盯百分比，直接看混淆矩阵**，那个 18 比任何百分比都直观。
+
+![图 2　agreement 会骗人，混淆矩阵不会](/articles/ai-evals-hamel-husain/d3_confusion_matrix.png)
+
+*图 2　agreement 会骗人，混淆矩阵不会*
+
+### 7.4 什么算够好：业务决定
+
+那 TPR 和 TNR 到多少才算合格？
+
+**没有标准答案，这是业务决策。** 最低限度是做一次 sanity check：
+
+- 把 TPR、TNR 都算出来
+- 看有没有哪个特别差
+- 看混淆矩阵，问自己"我能接受这种错误吗"
+
+关键在于**两类错误的成本往往不对称**。有些场景里，误报（把没问题的判成有问题）比漏报便宜——你宁愿多抓一些假阳性，也不能放过真的问题。这种时候，一个 TNR 一般但 TPR 很高的 judge 是合理的。
+
+定完标准，接下来就是迭代：
+
+1. 把判错的那 18 条调出来看
+2. 弄清它们为什么错
+3. 改 prompt
+4. 重跑，再看
+
+Hamel 说多数情况下这一步相当直接，偶尔会棘手一点。
+
+**一个必须注意的陷阱：加 few-shot 例子会过拟合。** 如果你把手上这些 trace 直接塞进 prompt 当例子，judge 会拿到 100% 的分数——因为它已经知道答案了。所以一旦开始放例子，就必须**切出一部分数据留作测试集**，否则你只是在骗自己。
+
+
+## 8. 上线之后：三种落位与持续标注
+
+### 8.1 CI、在线打分与 guardrails
+
+judge 校准好、你也认可它之后，它就不只是一个离线指标了，而是三样东西：
+
+| 用途 | 做法 |
+|---|---|
+| **CI 回归测试** | 每次改代码/prompt，跑一遍 judge，看转人工问题有没有变差 |
+| **生产监控** | 对线上流量采样跑 judge，比如每 100 通对话抽 5 通，看错误在哪儿发生 |
+| **定向排查** | 想找"所有发生转人工失败的对话"，用 judge 把它们全捞出来 |
+
+再往上是一块仪表盘：每个 judge 一个 TPR/TNR，再加**一个聚合总分**方便一眼看趋势，需要时再下钻。
+
+关于 **eval 数量**，Hamel 的经验是反直觉的少：
+
+> 大多数人问我有多少个 eval。通常不到一打（a dozen）。我对"我到底需要几个 eval"这件事相当吝啬。
+
+原因有两层：一是贵，二是**维护本身要花功夫**。code-based 的 eval 维护成本低（因为有客观答案，不用反复人工标注），LLM judge 的维护成本高得多。所以数量应该由"这个错误值不值得长期维护"来决定，而不是"我们能写多少个"。
+
+关于采样量也很务实：如果一天服务几十亿用户，不可能全量跑 judge，采样就够；如果一天只有几千用户，那干脆全量打分，反正也不贵。
+
+前面列了 CI 回归、生产监控、定向排查三种用途。15 分钟版多补了一种，也是唯一会**阻塞请求**的一种：
+
+| 落位 | 在哪 | 会不会挡用户 |
+|---|---|---|
+| **离线评估** | 跑历史数据，对着数据集打分 | 不会 |
+| **在线打分** | 把生产流量过一遍评估器，近实时报错 | 不会（旁路） |
+| **guardrails（护栏）** | 直接坐在请求-响应路径上 | 会——拦下不该给用户看的东西，通常是不安全内容 |
+
+区别值得记牢：前两种是"事后知道哪里坏了"，护栏是"事情发生前不让它出门"。同一套判断逻辑可以同时干这三件事，但它们在系统里的位置完全不同。
+
+### 8.2 人工标注要持续做
+
+一个常见误解是：标注是"项目启动时做一次"的事。Hamel 的答案是**一直做**。
+
+- **有大的变化就重做**：系统大改、prompt 大改之后，重新看一批 trace
+- **固定节奏也做**：每周或每月一次，取决于系统变化速度和规模
+
+好处是复利的：**你每做一次都会更准。** 第一次看 100 条要一小时，第十次可能二十分钟，而且你能看出以前看不出的模式。
+
+### 8.3 Nurture Boss 四小时自建标注工具
+
+Nurture Boss 后来做了一件事：**自己写了个标注工具**。
+
+原因很直接——Hamel 认为标注和计数是 eval 里最有价值的过程，甚至可能是唯一必须的过程：
+
+> 就算你只做这一件事，不建 judge、不做任何 eval，光做标注和计数，你也能拿到巨大的价值。而这一步恰恰是所有人都跳过的。
+
+这个工具的开发时间：**不到四小时**。因为"帮你写个小工具"正是 AI 最擅长的事。
+
+工具长什么样：一个 trace 查看器，带渠道选择器、系统提示词默认折叠、可以直接加笔记，而且**把 axial coding 也内置了**——加完笔记自动归类，并给出各类计数。
+
+效果是：标注变得"快得离谱，而且完全不痛苦"。Jacob 在博客视频里明显很高兴。
+
+但要说明一点：**自建工具不等于不用手看。** Hamel 依然建议在重大 prompt 更新前自己翻一批 trace，确认一切都说得通。不是每次小改都要看，但"每隔一段时间就看"这件事不能停。
+
+### 8.4 100 条与理论饱和
+
+为什么是 100 条？
+
+> 100 不是魔法数字。我们之所以给一个数字，是因为**不给数字，人们根本不会开始**。
+
+给了数字之后还有第二个作用：多数人到 20-30 条时已经感受到价值，会自己继续往下做。
+
+真正的停止标准是**理论饱和（theoretical saturation）**：一直做，直到你**学不到新东西**为止。100 条是起点目标，不是硬指标。
+
+
+## 9. 迷思与取舍
+
+### 9.1 上线前不必把 eval 体系建全
+
+访谈最后用"我说一个说法，你告诉我对不对"的方式破了三个迷思。
+
+**迷思二：上线前应该把 eval 体系尽量建全。**
+
+不必。Hamel 的说法是"别在 eval 上过度投入，尤其是一开始"。
+
+- 如果你是**给自己造工具**，你就是 n=1 的用户——自己用就是最好的错误分析，不需要这套流程
+- 等系统规模**超出你能理解的范围**（用户多了、场景多了），数据才开始真正有用
+- 另一个办法是先放 **5% 流量**，哪怕体验不完美，先拿到真实数据
+
+一句话：**没有什么比真实数据更好。**
+
+### 9.2 1-5 分：极少数团队才用得对
+
+**迷思三：1-5 分不能用，必须二元。**
+
+不完全对，但接近。Hamel 的说法是：他没见过几个团队能**极其自律**地把 1-5 分用对。前提是你得有非常清晰的 rubric，并且**所有打分的人都校准到同一把尺子上**。而实际上这通常搞不成，反而给公司增加大量复杂度——他用的词是"相对二元评分，这是指数级的复杂度"。
+
+所以他遇到团队想用 1-5 分时，通常会推一把：
+
+> 能不能就做成二元？有没有一个点，可以说"到这里就是够好，不到就是不够好"？
+
+那为什么团队还是前赴后继地用 1-5 分？因为学校里就是这么打分的，A 到 F，大家天然觉得"世界不是非黑即白"，想要一个"高保真"的评估。但问题还是那个：**这个高保真评估，你到底拿来干什么？** 一个 3 分和一个 4 分，人自己都分不出来。
+
+### 9.3 换小模型：第一笔兑现的收益
+
+有了可信的 eval 之后，最先拿到的好处通常不是"质量变高"，而是"成本降下来"：
+
+1. 用 eval 把你的任务按**成本 × 质量**量化。
+2. 挑出真正重要的任务，给它们设一个**质量下限**。
+3. 换更小的模型跑一遍，看**能不能守住这个下限**。
+
+守得住就是纯赚——同样的质量、更低的单价。Hamel 说这在有 eval 的团队里属于"最容易达成的目标之一"，难的是没有 eval 时，你根本不知道换模型之后掉了多少。
+
+
+## 10. 自动化改进：把循环关起来，人别下车
+
+### 10.1 闭环与它的边界
+
+既然 judge 校准好了，很自然会想：能不能让 agent 自己跑这个循环？
+
+流程本身很干净：**agent 改 prompt／代码 → 跑全量 evals → 通过就成候选、挂了就回退 → eval 反馈回去再改。** 问题出在把它做成全自动的那一刻。
+
+![图 5　把改进闭环自动化，但别把人也一起自动化](/articles/ai-evals-hamel-husain/d5_automate_loop.png)
+
+*图 5　把改进闭环自动化，但别把人也一起自动化*
+
+15 分钟版给了一个很具体的失败模式：**很多"自我改进"系统里，agent 直接自己重写 prompt，然后对着你那套 eval 猛优化。** 只要你的 eval 覆盖不全，它就会在没被测到的地方变差——指标一路向上，产品一路下滑。这是 Goodhart 定律的工程版本。
+
+对应的做法是三条：
+
+1. **让人看 agent 提的 prompt。** 不是照抄，是简化、精炼、挑其中有价值的想法。
+2. **专门测"没见过"的用例。** 它在已知数据上过得很轻松，不代表它在全新场景里站得住。
+3. **通过 ≠ 上线。** 候选只是候选；拍板还得是人。
+
+
+## 11. 收尾：eval 不能脱离看数据
+
+回到那个 Twitter 上的争论：evals 到底有没有用？
+
+Hamel 的答案是：**有用，但 eval 不能独立存在。**
+
+> 如果你只是埋头做 eval、被 eval 带着跑，它很可能会害了你。你要做的是先把自己扎进数据分析里，扎进"看数据"这件事里。
+
+所有人都说"看你的数据"，但很少有人知道那具体指什么。这场 50 分钟的演示，本质上就是在回答这个问题：**看数据 = 看 100 条 trace + 写现象 + 归类 + 计数。**
+
+而这件事和 eval 是强耦合的——**没有它，你根本做不了 eval**。
+
+它不性感，但它是整件事里最重要的部分。
+
+---
+
+**一句话收口：没有看数据就没有 eval；没有 evals，也就没有可以累积的产品改进。**
+
+
+## 12. 一图速览
+
+> 本章三张手绘流程图见 `flowcharts/` 文件夹（已嵌入对应章节）。
+
+![图 3　整条闭环：从看数据到生产监控](/articles/ai-evals-hamel-husain/d1_eval_loop.png)
+
+*图 3　整条闭环：从看数据到生产监控*
+
+| 维度 | 要点 |
+|---|---|
+| **最值钱的一步** | 人工看 100 条 trace 写笔记，只记现象不做根因分析；约 1 小时 |
+| **归类** | 笔记导出 CSV，用 LLM 把 open codes 归成 5-6 个 axial codes；透视表计数定优先级 |
+| **该不该建 eval** | 先看错误值不值得；补个日期就解决的错误不需要 judge |
+| **两种 eval** | code-based（便宜、有答案）vs LLM judge（贵、能覆盖主观问题） |
+| **judge 的前提** | 必须先"测量 judge"：用人工标签做元评估，否则没人信你的指标 |
+| **评分方式** | 二元 true/false，加一个解释字段；1-5 分需要极严 rubric，通常失败 |
+| **别用 agreement** | 10% 错误率下，永远说"没问题"也有 90% 一致率 |
+| **该用 TPR/TNR** | 直接看混淆矩阵：91 条无错里 73 条判对、18 条误报 |
+| **够不够好** | 业务决定；两类错误成本不对称时，可以容忍一侧 |
+| **生产化** | 进 CI + 采样监控 + 仪表盘聚合分；eval 总数通常不到 12 个 |
+| **持续标注** | 大改动必做 + 每周/每月一次；越做越准 |
+| **三个迷思** | 通用指标别汇报（可当采样工具）；上线前别过度投入；1-5 分慎用 |
+
+*本模块结语：如果人们不信任你的 evals，他们也不会信任你。*
+
+---
+
+<<<en>>>
+
+> Compiled from two videos by Hamel Husain: Peter Yang's interview "AI Evaluations Clearly Explained in 50 Minutes (Real Example)" and "AI Eval Concepts Explained in 15 Minutes" from Hamel's own channel. The source is bilingual, segment-by-segment captions with timestamps; this version removes the timestamps, merges verbal repetition, reorganizes the material into 12 topics and keeps every fact, number and operational detail. The 15-minute cut is folded into the relevant chapters rather than left as an appendix.
+
+## Contents
+
+1. [Module overview: an eval is for decisions, not scores](#1-module-overview-an-eval-is-for-decisions-not-scores)
+2. [The boundary: product evals are not model leaderboards](#2-the-boundary-product-evals-are-not-model-leaderboards)
+3. [Look at the data: what a trace is, and where to get one](#3-look-at-the-data-what-a-trace-is-and-where-to-get-one)
+4. [Turn notes into a ranked list of failures](#4-turn-notes-into-a-ranked-list-of-failures)
+5. [Whether to build an eval: three gates](#5-whether-to-build-an-eval-three-gates)
+6. [Build the judge: teach it human judgement first](#6-build-the-judge-teach-it-human-judgement-first)
+7. [Judgement: binary outcomes and the confusion matrix](#7-judgement-binary-outcomes-and-the-confusion-matrix)
+8. [In production: three placements and continuous labeling](#8-in-production-three-placements-and-continuous-labeling)
+9. [Myths and trade-offs](#9-myths-and-trade-offs)
+10. [Automate the improvement loop, not the human](#10-automate-the-improvement-loop-not-the-human)
+11. [Closing: evals cannot be separated from looking at data](#11-closing-evals-cannot-be-separated-from-looking-at-data)
+12. [One-glance summary](#12-one-glance-summary)
+
+
+## 1. Module overview: an eval is for decisions, not scores
+
+The skeleton is two lines:
+
+- **Look at the data and find concrete failures**: read traces, write symptoms, categorize, count — turn "something feels wrong" into "which failure happens most".
+- **Let the metric make the decision**: build an eval only for judgements worth re-checking, calibrate the judge against human labels, then put it in CI and in production.
+
+Both cuts of this material walk the same road: traces first, a judge on the shelf, and a human still in the loop at the end. The chapters below follow that road, with a one-glance summary at the end.
+
+The interview opens by naming the target: **when you see an average score of 3.2 versus 3.7, nobody really knows what that means.**
+
+It is not actionable. Teams just say "it seems to be getting better", while in truth nobody knows whether it is improving at all. That kind of score manufactures **false precision** — it looks scientific, but no one can decide anything from it.
+
+Hamel puts it more bluntly:
+
+> If people don't trust your evals, they won't even trust you. You're done.
+
+And the usual way trust gets destroyed is two things stacking up: the metric does not measure the thing that matters, and you report a number nobody understands.
+
+The value of this interview is that it does not stop at "you should build evals". It takes a real product and walks the whole chain in 50 minutes: how to look at data, how to categorize, how to decide whether an eval is warranted, how to calibrate a judge, and how to run it in production.
+
+The through-line is a single conclusion: **the most valuable step is looking at the data, and that is exactly the step everyone skips.**
+
+
+## 2. The boundary: product evals are not model leaderboards
+
+### 2.1 Product evals vs model leaderboards
+
+Both videos open with the same distinction, and the 15-minute cut makes the analogy sharper:
+
+- **Benchmark metrics are "general intelligence tests"** — think the SAT or an IQ test. They ask how smart the model is. MMLU, Terminal Bench and the humanities exams are the usual examples.
+- **Product evals ask whether your task got done.** The e-commerce example: a user says "cancel my order", the request goes through your agent, maybe some context is fetched, maybe the LLM is called several times, and it lands on a measurable outcome — was the order actually cancelled?
+
+How they are presented differs too. Leaderboards are usually drawn as a **Pareto chart**: performance on the Y axis, cost on the X axis (the axes can be swapped, the idea survives).
+
+The trade-off is real: the longer a model thinks and the more tokens it burns, the better it usually does, so the curve has an actual shape.
+
+Switch to product evals and **that Pareto chart reshuffles**: gray dots that sat low climb up. The reason is simple — your specific task is not a general intelligence test. A model that shines on MMLU has no idea whether this particular user should be handed to a human.
+
+| | Model leaderboard | Product eval |
+|---|---|---|
+| What it measures | General intelligence (the SAT / IQ analogy) | Whether your product does the task |
+| Typical form | A Pareto chart: performance vs cost | Binary outcome plus a confusion matrix |
+| What you do with it | Pick a model, set a cost ceiling | Decide whether to ship, and what to fix next |
+
+One line: **a leaderboard is the starting point for picking a model, not the answer. Once the model is fixed, you have to redraw the curve yourself.**
+
+### 2.2 Myth: start with generic metrics
+
+**Myth one: a new project should start with generic metrics like helpfulness and toxicity.**
+
+Wrong — and it is what many vendors sell: plug and play, push a button, here is a dashboard.
+
+The fundamental problem is that **generic prompts usually do not match the most important problems actually occurring in your application.** They are too generic, they lead you astray, and they waste mental energy — energy spent reading dashboards, meeting about dashboards and assigning meaning to dashboards, all of which could have gone to real problems.
+
+Are generic metrics useless? No. There is an advanced move: once you have learned error analysis, score **every** trace with a hallucination score, **sort by that score**, and use it as a **smart sampling mechanism** to inspect the high end. Sometimes you find something interesting, sometimes it turns out to be a different problem entirely.
+
+The conclusion: **use generic scores as a sampling tool, never report them as they are.**
+
+
+## 3. Look at the data: what a trace is, and where to get one
+
+### 3.1 What is in a trace
+
+The company is **Nurture Boss**, an AI-powered property management assistant — a leasing assistant that handles calls, emails and texts for apartment leasing teams, covering residents and prospective residents.
+
+Hamel likes using it as teaching material for a practical reason: **it is messy and complex enough to be realistic.** Most demos use toy examples that look clean but leave the audience unable to transfer the method to their own complicated application.
+
+The observability platform is **Braintrust** (LangSmith and Arize are the other common choices). Nurture Boss used Braintrust from early on, and that is where the anonymized data lives.
+
+Rather than defining a **trace**, Hamel just opens one. A trace is the complete log of a single interaction: what the user sees, plus the internal steps the user never sees.
+
+A trace typically contains:
+
+| Component | Content |
+|---|---|
+| System prompt | "You are an AI assistant working as a leasing team member at The Arrow…", with rules for maintenance requests, tour scheduling, applications and so on |
+| User message | e.g. "where is the building located" |
+| Tool call | e.g. `get_communities_information`, returning community details |
+| Assistant reply | an answer built on the tool result, e.g. the address of The Arrow |
+| Failure point | the user says "I'm interested in a two-bedroom, what's available", and the conversation **just dead-ends** — an internal error that was never surfaced to the user |
+
+That last row matters: **many failures vanish quietly in the interface.** If you do not read traces, you will never know they happened.
+
+### 3.2 Read 100 traces by hand: record only
+
+The plan Hamel proposed to Jacob, the person running Nurture Boss, sounds like the opposite of what a consultant should be doing:
+
+> We're going to look at about 100 traces and just write notes about what is going wrong. The first one may be painful, but we'll get really good at it. By the tenth one we'll be fast.
+
+Jacob's reaction is easy to imagine: I hired you for evals, and you are like a monkey staring at data. This is an expensive engagement.
+
+**One hour later, all 100 were done.** The result: they knew a great deal — far more insight than any automated approach that throws a hallucination score, a toxicity score and a coherence score at the problem could have produced.
+
+Three operating rules are worth copying down:
+
+1. **Record the symptom, not the root cause.** If the conversation breaks, write "an error occurred that was not surfaced to the user; the conversation dead-ended". Do not explain why, and do not propose a fix. In his words: "I'm not trying to debug it, I'm just journaling why it happens."
+2. **The first pass is slow; the tenth is fast.** The clumsiness of the first few traces is a necessary cost. Do not abandon the method because it feels slow.
+3. **You have to do it yourself.** You may use AI to **analyze** the notes, but the **looking** cannot be outsourced. Skip it and everything downstream is off.
+
+### 3.3 Four ways to sample traces
+
+Earlier we said "read 100 traces" but never answers the practical question: **where do those 100 come from?** Sampling at random forever burns your time on duplicates.
+
+The 15-minute cut offers four instruments:
+
+| Instrument | How you use it | When it earns its keep |
+|---|---|---|
+| **Random sampling** | Pull traces at random and read them | Early on; you are exploring the unknown you don't know, which is where you learn most |
+| **Clustering** | Group similar traces, then read group by group | When you want an organized sweep of what tends to break |
+| **Statistics** | Count turns, latency, tool calls; hunt outliers | When you already have a hypothesis and need leads |
+| **Synthetic data** | Generate only the input, run it through the real system | When real data is scarce: rare intents, edge cases |
+
+Which one you reach for depends on your familiarity: **explore heavily at first (random), and as you learn the dataset you can lean on more signal (clustering, statistics, sorting by a generic score). But always keep some share of exploration.**
+
+Two easy mistakes with synthetic data:
+
+1. **Do not synthesize a whole trace.** You generate only the **input** — a user message, or whatever your AI system receives — then push it through the real system to **produce a real trace**, and review that.
+2. **AI-generated inputs are too clean.** Ask for "cancel order 42" and it happily complies; but a real user says "please cancel the blue one" — **with no order number at all**. So deliberately widen the scenarios: cancel before shipping vs after shipping, ambiguous order numbers, unclear references. That is the messiness of the real world.
+
+The other place synthetic data really pays off is **retrieval eval for RAG**, and it works backwards: take one document (a return policy, say), have an LLM write a plausible question that the document answers ("how long do I have to return something?"), then treat that document as the correct answer, and you now have a retrieval test case with built-in ground truth and no human labeling.
+
+
+## 4. Turn notes into a ranked list of failures
+
+### 4.1 Open codes to axial codes
+
+After 100 traces you hold a pile of loose notes. The next step turns them into something countable.
+
+The method is almost aggressively low-tech: **export every trace and note into a spreadsheet** (Hamel uses Google Sheets), with the notes in column A.
+
+Then he hands the notes to an LLM, roughly like this:
+
+> This is a CSV. There is a nested metadata field called `zenote` that contains open codes. Please extract all of the different open codes from the `zenote` field and propose five to six categories we can create axial codes from.
+
+**Open code and axial code are old terms from the social sciences**, and machine learning has used them for decades. The advantage of this vocabulary is that the LLM knows exactly which technique you mean, with no explanation needed. You could equally say "categorize these" — **the terminology is not the point, getting value fast is.**
+
+The six categories Hamel settled on:
+
+| Category | Description |
+|---|---|
+| Tour scheduling / rescheduling issues | booking or moving a tour breaks |
+| Human handoff or transfer issues | should have transferred to a human but did not, or kept asking for confirmation |
+| Formatting errors in output | e.g. markdown syntax inside a text message |
+| Conversational flow issues | abrupt turns, going in circles |
+| Promises made but not kept | agreeing to reschedule and then not doing it |
+| None of the above | Hamel usually keeps this catch-all; omitted in the demo for simplicity |
+
+He notes that the LLM's first categorization was not something he fully liked, and he went back and forth a few rounds to refine it. **Human judgment at this step cannot be removed.**
+
+The categorization itself needs no code either — Google Sheets ships an AI formula, so a sentence like "categorize the following note into one of these categories" runs in bulk. Hamel uses it for two reasons: **it is lightweight, and everyone can follow it.** Starting with code makes people think this requires a software engineer, when in fact the whole chain can be done in plain English.
+
+### 4.2 A pivot table ranks the failures
+
+Once everything is categorized, a **pivot table** counts how often each category occurs.
+
+This takes a few minutes, and it turns "a mess I don't understand" into "I have some idea about the problems I have, and a starting point". The demo shows immediately that **conversational flow issues happen quite a bit**, and so do **human handoff problems**.
+
+Interestingly, Hamel says your gut already knows before the count is finished — after 100 traces you are probably already saying "the transfer thing has to be fixed right now". The pivot table does not discover anything new; it gives you a defensible ordering you can take into a meeting.
+
+At this point the first half of evals — the half Hamel considers most valuable — is complete, and **no eval tooling has been used at all.**
+
+![Fig. 1　Turning 100 traces into a table you can sort](/articles/ai-evals-hamel-husain/d2_coding_to_pivot_en.png)
+
+*Fig. 1　Turning 100 traces into a table you can sort*
+
+
+## 5. Whether to build an eval: three gates
+
+### 5.1 Fix it, or build an eval
+
+Now a real question: with a list of problems in hand, do you fix them or build evals for them first?
+
+Hamel's answer: **check whether the error is worth an eval at all.** The first case in the demo is typical.
+
+The top issue at the time was **date handling** — users wanted to book, and the AI kept getting the date wrong. The cause was almost comically simple: **the LLM does not know today's date, and the prompt forgot to include it.**
+
+> Do you really need an eval for that? Maybe not.
+
+Adding today's date made the problem largely disappear. Building a judge for it would have been a waste.
+
+Underneath sits a **cost-benefit trade-off**: an eval costs something (writing the prompt, labeling data, calibrating, maintaining). It is worth running a judge only when the error is subjective enough, hard enough to pin down, and recurring.
+
+Hamel splits evals into two kinds, a split that runs through everything after:
+
+| Type | Characteristics | Cost |
+|---|---|---|
+| **Code-based eval** | write an assertion; there is an objectively correct answer, e.g. "does the output date equal the expected date" | low |
+| **LLM as judge** | the model judges subjective quality, e.g. "should this have been handed off" | much higher, but covers subjective problems |
+
+There is a matching pair of terms: **reference-based eval** when there is ground truth, **reference-free eval** when there is not.
+
+The date problem ended up as a code-based eval: prepare test cases and assert whether the output date matches the expected one. **Human handoff** is different — the team had rules already, but the model still struggled, and it is hard to specify exactly when a handoff should happen. That is a natural fit for an LLM judge. It is expensive, but you iterate against it repeatedly, so the cost amortizes.
+
+### 5.2 Two kinds of eval: code-based and LLM judge
+
+(See the table above.) What needs adding is the most common suspicion about LLM judges, and the best exchange in the interview.
+
+> The usual approach is to ask another LLM to judge what your LLM did and say whether it is good. That should be suspicious. Why is that okay?
+
+Hamel agrees completely: **you would be right to be very suspicious.** But there is an answer:
+
+> You can measure the judge.
+
+In other words, **the judge is itself an object of evaluation.** This is a meta-evaluation problem: prove that the judge's verdicts line up closely enough with human verdicts before letting it into the system.
+
+Why can this step not be skipped? Because once you have a pile of uncalibrated judges running and their scores go on a dashboard for stakeholders, then at some point the gap between reality and your metrics becomes large enough that **nobody trusts you anymore**. And in an organization, that loss of trust is not reversible.
+
+### 5.3 Three gates worth passing
+
+The 15-minute cut turns "should I build it" into three questions you can ask out loud:
+
+1. **You can observe it.** You saw the problem in a trace, or you can reproduce it in your own system.
+2. **It recurs, and you cannot fix it right now.** An eval pays off by checking the same judgement over and over; a one-off bug just gets fixed.
+3. **It drives a product decision.** You have to state what "good enough to ship" means and encode that threshold in the eval.
+
+If any one of the three fails, don't build it yet.
+
+Two matching anti-patterns, the same idea said the other way:
+
+- **Don't use generic metrics.** What is the difference between 4.2 and 4.5? Nobody can say, and nobody can act on it. Measure **the specific, actionable failure in your product** — "should this have been handed to a human" — instead.
+- **Don't build an eval for everything.** Evals cost money to build and, more importantly, to maintain; pick the most expensive error class first.
+
+One allowed exception: **you may worry about problems that haven't happened yet** — but only if you can reproduce them in your system. If you can't reproduce it, it isn't an eval job, it's an idea job.
+
+
+## 6. Build the judge: teach it human judgement first
+
+### 6.1 The judge must itself be measured
+
+The good news: you **already have** the material needed to calibrate the judge — the 100 traces you labeled by hand.
+
+While doing open and axial coding, you in effect produced **a test set with human labels**. If a trace was categorized as a human handoff problem, its human label is "handoff error = true"; otherwise false.
+
+So calibration becomes plain: **run the judge over this labeled data and see how closely it matches the human labels.**
+
+Hamel's framing is whether the judge is "good enough", measured by how closely it matches human labels.
+
+### 6.2 Start with the dumbest prompt
+
+The first judge prompt in the demo is what Hamel calls the dumbest prompt:
+
+> I'm not saying this is a good prompt. It is just a prompt. The point is not to have a prompt recipe or some magic thing — it is to iterate.
+
+The prompt does something very concrete:
+
+- States the task: score a leasing assistant for a **handoff failure**
+- Lists the failure conditions: **seven** of them, e.g. "a human was requested but you ignored them", or "you looped through it too many times"
+- Adds what does not count as a failure, for completeness
+- **Requires exactly true or false, binary**
+
+That prompt becomes an AI formula in the sheet, applied to every trace, producing a true/false column. Beside it sits the human label column, derived directly from the axial code: handoff category means true, everything else false.
+
+Two columns side by side show you how close the judge is to the human.
+
+### 6.3 Train / dev / test: the complete anti-overfit loop
+
+We mentioned in passing earlier that few-shot examples overfit. Here is the full procedure. Split your human-labeled data into three parts:
+
+| Split | Purpose | Size |
+|---|---|---|
+| **Train** | Pulled in as few-shot examples inside the judge prompt | Small, a handful is enough |
+| **Dev** | Iterate the prompt: run it, look at which rows disagree, edit, rerun | About 40% |
+| **Test** | Run once, at the very end, as the final audit | The remainder |
+
+Reading it is straightforward: **high agreement on dev and a collapse on test means you overfit** — the judge memorized those examples instead of learning the rule. Still good on test means you can trust it now.
+
+So "edit the prompt" has a boundary: **grind on dev until you are satisfied, then touch test once.** Keep grinding on test and it becomes a second dev — and you no longer have a validation set at all.
+
+![Fig. 4　Why you can trust it: train / dev / test](/articles/ai-evals-hamel-husain/d4_judge_trust_en.png)
+
+*Fig. 4　Why you can trust it: train / dev / test*
+
+
+## 7. Judgement: binary outcomes and the confusion matrix
+
+### 7.1 Why binary beats a 1-5 scale
+
+This is the most forceful part of the interview, and worth keeping in full.
+
+> For an LLM judge, 99% of the time you want a binary score. Do not export a Likert scale or a one-to-five score.
+
+Three reasons:
+
+1. **LLMs are not good at continuous scores.** They have no stable consensus on where 3 ends and 4 begins.
+2. **The output is not interpretable.** Is 3.2 better than 3.7? Nobody knows, so nobody can act.
+3. **A score lets you dodge the decision.** The real question is whether the feature is good enough to ship. The answer is yes or no. **Make a decision.**
+
+His phrasing is sharp:
+
+> When you try to hide behind a score, you are not really making a decision.
+
+He calls it fake science and false precision — humans themselves cannot reliably tell a three from a four.
+
+The exception to keep: **scores do make sense when you go very narrow**, into component-level evals such as retrieval or search, where ranked quality is meaningful. But as an overall judge, do not use a score.
+
+One practical suggestion: **use structured output with two fields — an explanation and a binary score.** The explanation helps you debug the model's reasoning; with only a score, you do not know where to start when something goes wrong.
+
+The demo outputs only true/false because the spreadsheet model is not the most powerful one and wandered when asked for explanations. In production, use explanation plus binary.
+
+### 7.2 The agreement trap
+
+This is the easiest trap to miss and the easiest to fall into.
+
+Intuitively, you measure a judge by computing its **agreement** with human labels. It sounds entirely reasonable.
+
+**Agreement lies.** The reason is the distribution of errors:
+
+> Most errors are not in the tail. A handoff error is not happening every single time — maybe 10% or 15% of the time.
+
+Now imagine a system with a 10% error rate. A judge that **always says "no problem"** agrees with humans 90% of the time.
+
+> 90% agreement looks great on paper. You walk into a stakeholder meeting and say "my judge has 90% agreement" — that sounds good. It might be really bad.
+
+His advice to product managers is a sentence worth memorizing:
+
+> If you ever see the word agreement, you need to pause and ask: really? Let me dig into this.
+
+The follow-up question: **"Agreement is 90% — what is the baseline error rate?"** If the answer is 10%, the 90% carries no information.
+
+He says this is extremely common in real teams — an agreement store and no TPR — which is why he makes a big deal of it.
+
+### 7.3 Switch to TPR and TNR
+
+The right approach looks at two quantities:
+
+| Metric | Meaning | Aliases |
+|---|---|---|
+| **TPR** (true positive rate) | when failures **do** happen, how often you catch them | sensitivity, recall |
+| **TNR** (true negative rate) | when failures **do not** happen, how often you correctly say "fine" | specificity |
+
+These beat agreement because **they expose the problem**: if either one is bad, you immediately know which direction the judge fails in.
+
+The clearest view is the **confusion matrix**. The demo numbers, over 100 traces:
+
+- Humans labeled **91** traces as "no error". The judge also said "no error" for **73** of them, and wrongly flagged **18** as errors.
+- The rest are the traces humans labeled as errors — look at the other diagonal to see how many the judge caught.
+
+So TNR is roughly 73/91 ≈ **80%**, and **18 out of every hundred get flagged as errors that are not real**. Once that number is on the table, the discussion becomes concrete: can we live with that false-positive rate?
+
+Hamel admits TPR and TNR take time to click for most people, and that even he has to think it through sometimes after years of doing this. Hence his advice: **do not stare at percentages, look at the confusion matrix.** That 18 is more intuitive than any percentage.
+
+![Fig. 2　Agreement can lie; the confusion matrix does not](/articles/ai-evals-hamel-husain/d3_confusion_matrix_en.png)
+
+*Fig. 2　Agreement can lie; the confusion matrix does not*
+
+### 7.4 What counts as good enough
+
+So what TPR and TNR are acceptable?
+
+**There is no magic bullet; it is a business decision.** The minimum is a sanity check:
+
+- Compute both TPR and TNR
+- See whether either is really bad
+- Look at the confusion matrix and ask "am I okay with this kind of error"
+
+The key point is that **the two error types rarely cost the same.** In some settings a false positive is cheaper than a false negative — you would rather catch more non-existent errors than miss real ones. In that case a judge with mediocre TNR and strong TPR is entirely reasonable.
+
+Once the bar is set, the loop is:
+
+1. Pull up the 18 misclassified traces
+2. Work out why they went wrong
+3. Change the prompt
+4. Re-run and look again
+
+Hamel says this is usually quite straightforward, occasionally less so.
+
+**One trap to watch: few-shot examples overfit.** If you paste these traces into the prompt as examples, the judge scores 100% — it already knows the answers. So the moment you add examples, you must **hold aside some data as a test set**, otherwise you are only cheating yourself.
+
+
+## 8. In production: three placements and continuous labeling
+
+### 8.1 CI, online scoring and guardrails
+
+Once a judge is calibrated and you trust it, it is no longer just an offline metric. It becomes three things:
+
+| Use | How |
+|---|---|
+| **CI regression test** | on every code or prompt change, run the judge and see whether handoff failures got worse |
+| **Production monitoring** | sample live traffic, e.g. five out of every hundred conversations, and watch where errors occur |
+| **Targeted search** | "find me every conversation with a handoff failure" — the judge surfaces them all |
+
+Above that sits a dashboard: TPR and TNR per judge, plus **one aggregate score** for a quick read on direction, with drill-down when needed.
+
+On **how many evals**, his experience is counterintuitive:
+
+> Most of the time people ask how many evals I have. Usually under a dozen. I'm pretty parsimonious about the evals I need.
+
+Two reasons: they cost money, and **they cost maintenance.** Code-based evals are cheap to maintain because there is a right answer; LLM judges are far more expensive. So the count should follow "is this error worth maintaining forever", not "how many can we write".
+
+Sampling volume is equally pragmatic: at billions of users a day you cannot run a judge on everything, so sampling is enough; at a few thousand users a day, just score everything, it is not that expensive.
+
+We listed earlier CI regression, production monitoring and targeted search. The 15-minute cut adds the one form that actually **blocks a request**:
+
+| Placement | Where it sits | Can it stop a user |
+|---|---|---|
+| **Offline eval** | Runs over historical data, scoring the dataset | No |
+| **Online scoring** | Production traffic flows through the evaluator, errors reported near-real-time | No (side channel) |
+| **Guardrails** | Sits directly on the request-response path | Yes — it blocks what should not reach the user, usually unsafe content |
+
+The distinction is worth keeping: the first two tell you **where it broke after the fact**; a guardrail stops it **before it leaves the building**. The same judge logic can do all three, but its position in the system is completely different.
+
+### 8.2 Human labeling never stops
+
+A common misconception is that labeling happens once, at project kickoff. Hamel's answer is to **always do it**.
+
+- **Redo it after big changes**: after a major system or prompt change, read a fresh batch of traces
+- **Also do it on a cadence**: weekly or monthly, depending on how fast the system changes and how large it is
+
+The benefit compounds: **you get better every time.** The first hundred takes an hour; the tenth may take twenty minutes, and you start seeing patterns you could not see before.
+
+### 8.3 The annotation tool built in four hours
+
+Nurture Boss eventually **built their own annotation tool**.
+
+The reasoning is direct — Hamel considers annotation and counting the most valuable part of evals, possibly the only indispensable part:
+
+> Even if that's all you do — no judge, no eval, nothing else — you can get insane value by just doing that. And that's the one part that everyone skips.
+
+Build time: **under four hours**, because "help me build a small tool" is exactly what AI is good at.
+
+What it looks like: a trace viewer with channel selectors, the system prompt collapsed by default, a box to add notes, and **axial coding baked in** — notes are categorized automatically and a count appears.
+
+The effect: annotation becomes ridiculously fast and not painful at all. Jacob is visibly happy in the video on the blog post.
+
+One caveat: **building a tool does not remove the need to read.** Hamel still recommends manually reviewing a batch of traces before a major prompt update, to make sure everything makes sense. Not on every small change, but "look at your traces every so often" is non-negotiable.
+
+### 8.4 100 traces and theoretical saturation
+
+Why 100?
+
+> 100 is not a magic number. We give a number because **if we don't give a number, people don't start.**
+
+The number has a second effect: most people feel the value by trace 20 or 30 and keep going on their own.
+
+The real stopping rule is **theoretical saturation**: keep going until you are not learning anything new. A hundred is a starting target, not a hard threshold.
+
+
+## 9. Myths and trade-offs
+
+### 9.1 Don't build the full suite before launch
+
+The interview closes with a "I'll state something, you tell me if it's right" round that breaks three myths.
+
+**Myth two: build the eval suite as thoroughly as possible before launch.**
+
+Not necessary. Hamel's advice is not to get carried away with evals, especially early.
+
+- If you are **building a tool for yourself**, you are an n=1 user — using it is the error analysis; you do not need this machinery
+- Once the system grows **beyond the scale of your comprehension** (more users, more use cases), data starts paying off
+- Another option: roll out to **5% of users** first, accept a rough experience, and start collecting real data
+
+In one line: **nothing beats real data.**
+
+### 9.2 1-5 scales: only a few teams pull it off
+
+**Myth three: 1-5 scales are forbidden, everything must be binary.**
+
+Not quite, but close. Hamel says he has rarely seen a team use a 1-5 scale correctly, because it demands **extreme discipline**: a very clear rubric, and everyone calibrated to the same ruler. In practice it usually does not go well and adds a lot of complexity — his phrase is exponential complexity relative to binary scores.
+
+So when a team wants a scale, he pushes back:
+
+> Can we just make this a binary score? Is there a point where this is good enough versus not good enough?
+
+Why do teams keep reaching for it? Because school graded us A through F, and because "nothing is black or white" feels sophisticated — we want a high-fidelity assessment. But the question remains: **what would you even do with that high-fidelity assessment?** Most people cannot tell a three from a four anyway.
+
+### 9.3 The first payoff: try a smaller model
+
+Once your evals are trustworthy, the first money usually comes from cost, not quality:
+
+1. Quantify your tasks on **cost × quality** using the evals.
+2. Pick the tasks that truly matter and set a **quality floor** for each.
+3. Run a smaller model and see **whether it holds that floor**.
+
+If it holds, that is pure profit: same quality, lower unit price. Hamel calls this one of the easiest goals to hit for a team that already has evals — what is hard is not knowing how much you lose when you switch, which is exactly the state of a team without evals.
+
+
+## 10. Automate the improvement loop, not the human
+
+### 10.1 The loop and its limits
+
+Once the judge is calibrated, the obvious next thought is: can an agent run this loop by itself?
+
+The flow is clean: **the agent changes the prompt or the code → run the full evals → passing becomes a candidate, failing reverts → eval feedback comes back and it tries again.** The trouble starts the moment you make it fully automatic.
+
+![Fig. 5　Automate the improvement loop - but not the human](/articles/ai-evals-hamel-husain/d5_automate_loop_en.png)
+
+*Fig. 5　Automate the improvement loop - but not the human*
+
+The 15-minute cut names a very concrete failure mode: **in many "self-improving" systems the agent rewrites the prompt itself and then optimizes hard against your evals.** Wherever your evals have a hole, it gets worse there — the metric climbs while the product slides. That is Goodhart's law in engineering form.
+
+The countermeasures are three:
+
+1. **A human reads the prompt the agent proposes.** Not copy it — simplify it, tighten it, take the good ideas.
+2. **Test cases the system has never seen.** Doing well on known data says nothing about a brand-new scenario.
+3. **Passing is not shipping.** A candidate is a candidate; the human decides.
+
+
+## 11. Closing: evals cannot be separated from looking at data
+
+Back to the Twitter debate: do evals matter?
+
+His answer: **yes, but evals do not exist in a silo.**
+
+> If you just try to do evals and get carried away with evals, it will probably hurt you. What you want to do is ground yourself in the data analysis, in the looking at the data part.
+
+Everyone says "look at your data", but few know what that means concretely. This 50-minute demo is essentially the answer: **looking at data = reading 100 traces + writing symptoms + categorizing + counting.**
+
+And that is tightly coupled with evals — **you cannot do evals without it.**
+
+It is not the sexy part, but it is the most important part.
+
+---
+
+**One line to close: no eval without looking at the data, and no compounding product improvement without evals.**
+
+
+## 12. One-glance summary
+
+> The three hand-drawn diagrams for this chapter live in `flowcharts/` and are embedded in the relevant sections above.
+
+![Fig. 3　The whole loop, from reading data to monitoring production](/articles/ai-evals-hamel-husain/d1_eval_loop_en.png)
+
+*Fig. 3　The whole loop, from reading data to monitoring production*
+
+| Dimension | Key point |
+|---|---|
+| **Most valuable step** | Read 100 traces by hand and write notes; record symptoms, not root causes; about an hour |
+| **Categorizing** | Export notes to CSV, have an LLM turn open codes into 5-6 axial codes, then count with a pivot table |
+| **Whether to build an eval** | Check whether the error is worth it; an error fixed by adding today's date needs no judge |
+| **Two kinds of eval** | code-based (cheap, has an answer) vs LLM judge (expensive, covers subjective issues) |
+| **Precondition for a judge** | Measure the judge first, using human labels; otherwise nobody trusts your metrics |
+| **Scoring** | Binary true/false plus an explanation field; 1-5 needs an extremely strict rubric and usually fails |
+| **Avoid agreement** | At a 10% error rate, always saying "fine" yields 90% agreement |
+| **Use TPR/TNR** | Read the confusion matrix: of 91 no-error traces, 73 judged right and 18 false alarms |
+| **Good enough** | A business decision; when the two error types cost differently, tolerate one side |
+| **Production** | CI plus sampled monitoring plus an aggregate dashboard score; usually fewer than a dozen evals |
+| **Continuous labeling** | After big changes and on a weekly or monthly cadence; you get sharper each time |
+| **Three myths** | Don't report generic scores (sample with them); don't over-invest before launch; be wary of 1-5 |
+
+*Closing line: if people don't trust your evals, they won't even trust you.*
+
+---
