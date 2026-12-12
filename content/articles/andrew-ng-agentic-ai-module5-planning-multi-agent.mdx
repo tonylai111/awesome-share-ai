@@ -1,0 +1,726 @@
+---
+title:
+  zh: "20261213- Andrew Ng《Agentic AI》Module 5 学习笔记：规划与多智能体"
+  en: "20261213 - Andrew Ng Agentic AI Module 5 Notes: Planning and Multi-Agent Systems"
+description:
+  zh: "Andrew Ng《Agentic AI》收官模块学习笔记。规划模式怎么跑：让 LLM 写分步计划再逐步执行；计划用 JSON/XML 才解析得动；让 LLM 写代码比不停造工具更强；以及多智能体为什么存在、三层分工与四种通信模式，配三张手绘流程图。"
+  en: "Notes for the final module of Andrew Ng's Agentic AI course: the planning pattern (write a plan, execute it step by step), JSON/XML plan formats, why code-as-action beats building a tool per query, and multi-agent systems with their four communication patterns, illustrated with three hand-drawn diagrams."
+date: "2026-12-13"
+tags: [agentic-ai, andrew-ng, planning, multi-agent, learning-notes]
+category: ai
+readingMinutes: 17
+---
+
+<<<zh>>>
+
+> 整理自飞书文档《20261213- Andrew Ng《Agentic AI》-Module 5学习笔记》——Andrew Ng《Agentic AI》短期课程 Module 5（收官模块）的全部视频字幕。原文为中英逐段对照 + 时间戳，本整理版去除时间戳、合并口语重复，按 12 个主题重新组织，完整保留全部知识点、工具名与关键数据。（原文自动字幕有多处 ASR 错误：把 LLM 识别成 "DLLM"/"DLM"/"LM"/"arm"/"OM"，本版已统一还原为 LLM。）
+
+## 目录
+
+1. [模块总览：不再预先写死步骤](#1-模块总览不再预先写死步骤)
+2. [规划设计模式：从太阳镜店到邮件助手](#2-规划设计模式从太阳镜店到邮件助手)
+3. [计划的格式：让下游代码读得懂](#3-计划的格式让下游代码读得懂)
+4. [用代码表达计划：为什么"多造工具"是死路](#4-用代码表达计划为什么多造工具是死路)
+5. [代码即计划的效果与两条边界](#5-代码即计划的效果与两条边界)
+6. [规划的现状：agentic coding 之外还不成熟](#6-规划的现状agentic-coding-之外还不成熟)
+7. [多智能体：为什么不是一个 agent 干完](#7-多智能体为什么不是一个-agent-干完)
+8. [从任务到角色：三个真实的分工例子](#8-从任务到角色三个真实的分工例子)
+9. [造一个 agent：一句角色提示词 + 它自己的工具](#9-造一个-agent一句角色提示词--它自己的工具)
+10. [线性工作流：分工、并行、可复用](#10-线性工作流分工并行可复用)
+11. [用 agent 做规划：manager 其实是第四个 agent](#11-用-agent-做规划manager-其实是第四个-agent)
+12. [四种通信模式：线性、层级、深层级、全对全](#12-四种通信模式线性层级深层级全对全)
+13. [收尾：五个模块串成一条线](#13-收尾五个模块串成一条线)
+14. [一图速览](#14-一图速览)
+
+## 1. 模块总览：不再预先写死步骤
+
+这是整门课的最后一个模块，主题是**让智能体高度自主**：你不需要事先硬编码它要走的步骤序列，它可以更灵活地自己决定用什么步骤完成任务。
+
+模块里有两条主线，对应最后两个设计模式：
+
+- **规划设计模式（planning）**：让 LLM 先写出一份分步计划，再一步一步执行。
+- **多智能体系统（multi-agent systems）**：不是一个 agent，而是一群 agent 协作完成同一个任务。
+
+五个视频的顺序是：规划模式全貌 → 计划长什么样、怎么解析执行 → 用代码表达计划 → 多智能体与"用 agent 做规划" → 通信模式与课程收尾。
+
+这两条主线有个共同代价，Andrew 反复提到：**你放弃了一部分控制权**。因为步骤不是开发者定的，运行时会发生什么，你事先并不完全知道。换来的是模型能尝试的范围显著变大。
+
+## 2. 规划设计模式：从太阳镜店到邮件助手
+
+### 2.1 太阳镜客服：一个查询要跨三个工具
+
+设想你经营一家太阳镜零售店，库存信息存在数据库里。你想要一个客服 agent 能回答这类问题：
+
+> 你们有 100 美元以下的圆形太阳镜现货吗？
+
+这个查询其实挺复杂，因为它要求**连着做三件事**：先翻产品描述判断哪些是圆形的，再看哪些有库存，最后看哪些在 100 美元以内，才能回答"有，我们有经典款"。
+
+要覆盖这类以及大量其他查询，做法是给 LLM 一组工具：
+
+| 工具 | 作用 |
+|---|---|
+| get item descriptions | 查商品描述（判断是否圆形） |
+| check inventory | 查库存 |
+| process item returns | 处理退货（本例不需要，但别的查询要） |
+| get item price | 查价格 |
+| check past transactions | 查历史交易 |
+| process item sale | 处理销售 |
+
+然后写一个这样的提示词：**"你可以使用以下工具"**，把六个（或更多）工具的描述都给它，再要求它返回一个分步计划来执行用户请求。
+
+对这个查询，LLM 给出的合理计划是三步：
+
+1. 用 get item descriptions 翻描述，找出圆形太阳镜；
+2. 用 check inventory 看这些是否有货；
+3. 用 get item price 看有货的那些是否低于 100 美元。
+
+接下来是执行。**第一步的文本**（讲义里标红的那句）连同额外上下文（用户原始问题、有哪些工具、背景信息）一起喂给 LLM，它就会去调 get item descriptions，并从结果里挑出圆形款。
+
+第一步的输出，再和**第二步的指令**（标蓝那句）一起喂给 LLM，执行第二步——拿刚才找到的两副圆形镜去查库存。第二步的输出再和第三步指令一起，进第三次调用，查价格。最后这份输出再喂回去一次，生成给用户的最终答复。
+
+这里做了简化：**真实计划通常比这种一行一句的指令细得多**。但骨架就是这样——LLM 写出多步计划，然后带着"任务是什么、有哪些工具"这类上下文，逐步执行。
+
+![图1 规划设计模式：先写计划，再一步步执行](/articles/andrew-ng-agentic-ai-module5-planning-multi-agent/d1_planning_loop.png)
+
+### 2.2 换一个请求，就换一份计划
+
+规划真正有意思的地方在于：**我们从来没有事先决定过调用顺序**。
+
+如果客户换个说法——"我想退掉之前买的金框眼镜，金属框那副不退"——LLM 会给出另一份计划：先根据历史交易和商品描述判断他买的是哪几副、哪副是金框，再调 process item return。
+
+所以会规划的 agent 能承接的任务范围大得多，包括那些需要按各种不同顺序调用很多不同工具的任务。
+
+### 2.3 第二个例子：邮件助手
+
+指令是："回复 Bob 在纽约的那封晚餐邀请邮件，说我参加，然后把邮件归档。"
+
+给它的工具是四个：search email、move email、delete email、send email。提示词仍然是那一套——你有以下工具，请返回分步计划。
+
+LLM 可能给出这样一份计划：
+
+1. 用 search email 找到 Bob 那封提到 dinner 和 New York 的邮件；
+2. 生成并发送一封确认参加的邮件；
+3. 把这封邮件移到 archive 文件夹。
+
+执行方式和前面同构：第一步文本 + 上下文 → 触发 search email；它的输出 + 第二步指令 → 生成回复并发送；假设发送成功，这份输出 + 第三步指令 → 把 Bob 的邮件移进归档。
+
+## 3. 计划的格式：让下游代码读得懂
+
+计划用自然语言写出来，下游代码不好解析。很多开发者的做法是：**要求 LLM 用 JSON 输出计划**，这样下游代码能清楚、无歧义地知道每一步是什么。目前主流 LLM 输出 JSON 都已经相当可靠。
+
+系统提示词大致这样写：你有以下工具，**用 JSON 格式创建一个分步计划**，并把 JSON 的格式描述得足够细。得到的输出大概长这样：
+
+```json
+[
+  {
+    "step": 1,
+    "description": "找出圆形的太阳镜",
+    "tool": "get_item_descriptions",
+    "arguments": {"style": "round"}
+  },
+  {
+    "step": 2,
+    "description": "检查这些款式是否有库存",
+    "tool": "check_inventory",
+    "arguments": {"items": ["classic_round"]}
+  },
+  {
+    "step": 3,
+    "description": "确认有货的款式价格低于 100 美元",
+    "tool": "get_item_price",
+    "arguments": {"items": ["classic_round"]}
+  }
+]
+```
+
+这是一个列表，每一项有明确的键值：第几步、这一步做什么、用哪个工具、传什么参数。相比用英文散文写计划，JSON 让下游代码可以**可靠地逐步执行**。
+
+除了 JSON，也有开发者用 **XML**——用标签把"第几步、做什么"标清楚。用 **markdown** 的相对少一些，解析时多少有点含糊；**纯文本最不可靠**。
+
+结论：**JSON 或 XML** 是让 LLM 无歧义地输出计划的好选择。
+
+## 4. 用代码表达计划：为什么"多造工具"是死路
+
+### 4.1 咖啡机销售表格：工具越造越多
+
+设想你要做一个系统，基于一张咖啡机历史销售表格回答问题。你给 LLM 配了一组处理表格的工具：
+
+| 工具 | 作用 |
+|---|---|
+| get column max | 取某列最大值（比如"最贵的咖啡是哪款"） |
+| get column mean | 取某列均值 |
+| get column min | 取某列最小值 |
+| get column median | 取某列中位数 |
+| filter rows | 按条件筛行 |
+| sum rows | 对行求和 |
+
+现在用户问："哪个月的热巧克力销量最高？"
+
+用这些工具**能**答出来，但非常绕：先用 filter rows 把 1 月的热巧克力交易筛出来做统计，再对 2 月重复一遍，3 月、4 月、5 月……一直到 12 月，最后取最大值。这条路能走通，但不是个好方案。
+
+更糟的是下一个查询："上周有多少笔不重复的交易？"——现有工具根本不够，你得新建一个 get unique entries。再下一个："最近五笔交易的金额是多少？"——又得再造一个工具。
+
+实践中确实见过团队这样：遇到一个又一个查询，就造一个又一个工具，想给对方足够多的工具去覆盖数据集上可能被问到的所有情况。**这条路很脆、很低效**，团队会一直陷在补边界情况里。
+
+![图2 用代码表达计划：别为每个查询造一个新工具](/articles/andrew-ng-agentic-ai-module5-planning-multi-agent/d2_code_as_plan.png)
+
+### 4.2 换个做法：让 LLM 写代码
+
+更好的做法是换个提示词：**"请写代码解决用户的查询，把答案以 Python 代码返回"**，用一对 `<execute_python>` 标签包起来。
+
+于是 LLM 直接写出代码：用 pandas 把表格读进来，然后——**这里就是它的计划**——确保日期列按某种方式解析、按日期排序、取最后五条交易、只保留价格列。
+
+这五步就是计划的第 1 到第 5 步，全部写在代码里。
+
+为什么这招厉害：Python 加上 pandas 有**几百甚至上千个内置函数**，而且 LLM 见过海量"什么时候该调哪个函数"的数据。让它写代码，等于让它从这上千个函数里自由挑选、串起来，去拼出一份能回答复杂查询的计划。工具不再需要你一个个手工造。
+
+### 4.3 第二个例子：上周不重复交易数
+
+同一个思路，问"上周有多少笔不重复交易"，生成的计划是：读 CSV → 解析日期列 → 定义时间窗 → 筛行 → 去重 → 计数。细节不重要，重点是它自然给出了一个四步计划，且每一步都由代码表达，直接执行就能拿到答案。
+
+**结论**：如果任务本身可以靠写代码完成，那么让 LLM 用代码表达计划，是一种非常有力的做法。
+
+## 5. 代码即计划的效果与两条边界
+
+### 5.1 实证：code as action 优于 JSON，JSON 优于纯文本
+
+讲义里引了一张改自 Xinyao Wang 等人研究论文的图。在他们考察的多个模型、多个任务上，**"代码即动作"（code as action，让 LLM 写代码并通过代码执行动作）明显优于"先写 JSON、再把 JSON 翻译成动作或文本"**。
+
+图上还能看到一个清晰的阶梯：
+
+| 计划表达方式 | 效果 |
+|---|---|
+| 写代码（code as action） | 最好 |
+| 写 JSON 计划 | 次之 |
+| 纯文本写计划 | 再次 |
+
+### 5.2 边界一：不是所有应用都适合写代码
+
+有些应用就是要给 LLM 用你自己写的**自定义工具**，这时写代码这套就不适用。所以它不是一个万能方案。
+
+### 5.3 边界二：跑代码需要安全环境
+
+工具使用那一模块提过的注意事项在这里同样成立：**要有一个安全的执行环境，比如沙箱**。Andrew 也坦言，尽管不算最佳实践，他知道不少开发者根本没上沙箱。
+
+## 6. 规划的现状：agentic coding 之外还不成熟
+
+规划模式目前**已经在高度自主的编程系统里跑得很好**。你让一个 agentic 编程工具去写一套复杂的软件，它往往会先给出一份详细计划：先建这个组件，再建第二个、第三个，甚至计划好在过程中顺手测一测。这份计划相当于一张清单（checklist），然后它一项一项执行下去，确实能把越来越复杂的软件建起来。
+
+但在其他类型的应用里，规划还比较**实验性，没有被广泛采用**。原因很直接：
+
+- **不好控**。因为开发者没有明确告诉系统每一步做什么，运行时它到底会给出一份什么计划，你事先不知道。
+- 所以在 agentic coding 之外，规划在别的行业还在慢慢被接受。
+
+不过 Andrew 的判断是：这技术很有前景，会继续变好，会出现在越来越多应用里。他自己也很喜欢这一点——**你不需要把复杂任务的步骤顺序提前写死**。
+
+对开发者来说，取舍是清楚的：**交出一点控制权，换来模型可以自己尝试的范围显著变大**。他给这技术的定位是"前沿、还不算完全成熟（也许 agentic coding 除外，那里已经很好用），但成长空间还很大"。
+
+## 7. 多智能体：为什么不是一个 agent 干完
+
+前面讲的都是"怎么造一个 agent 完成任务"。**多智能体（multi-agentic）工作流**里，是**一群 agent 协作**来替你做事。
+
+很多人第一次听到会问：为什么要多个 agent？不还是同一个 LLM 被反复调用、不还是同一台电脑吗？
+
+Andrew 给了两个他认为好用的类比：
+
+- **进程 / 线程**：就算只在一台电脑上干活，我们也会把工作拆成多个进程、多个线程。虽然只有一个 CPU，但作为开发者，把活拆成多进程程序去想，代码本身更好写。
+- **雇人**：要完成一件复杂任务时，与其想"我该雇哪一个人来做"，不如想"我该雇一个三四人小团队，各管一块"。
+
+实践里他发现，这个心智模型对很多 agentic 系统的开发者很有用：**不去问"我该雇哪一个人"，而是问"雇三四个不同角色的人来做这件事，合理吗"**——这给了另一种把复杂任务拆成子任务的方法，然后一个子任务一个子任务地建。
+
+## 8. 从任务到角色：三个真实的分工例子
+
+| 任务 | 自然的角色拆分 |
+|---|---|
+| 做营销素材（卖太阳镜的宣传册） | 研究员（看趋势、看竞品）+ 平面设计师（渲染图表和好看的视觉）+ 文案（把研究和视觉素材拼成宣传册，或写成研究文章） |
+| 写研究报告 | 研究员（在线调研）+ 统计师（算统计）+ 主笔 + 编辑（打磨成稿） |
+| 准备一个法律案件 | 律所里的 associate（律师）+ paralegal（法务助理）+ 调查员 |
+
+这些例子的共同点：**复杂任务本来就天然拆得开**，交给技能不同的人分别做。真实的律所就是这么配人的，我们凭对人类团队的理解，很自然就能想到该怎么拆。
+
+### 8.1 营销素材：逐个角色配工具
+
+把"研究员、平面设计师、文案"这三个角色展开看，最值得琢磨的问题是：**每个角色需要什么工具**。
+
+- **研究员**：任务是分析市场趋势、调研竞品。要出一份"市场趋势 + 竞品在做什么"的报告，最自然的工具就是 **web search**——就像人类研究员被派这个活也要上网搜一样。
+- **平面设计师**：任务是做可视化和美术。它需要**图像生成与处理的 API**；或者，和前面咖啡机那个例子类似，它需要**代码执行**来画图表。
+- **文案**：把研究转成报告文字和营销文案。这个角色**不需要任何额外工具**——生成文字本来就是 LLM 会的事。
+
+## 9. 造一个 agent：一句角色提示词 + 它自己的工具
+
+讲义里用**紫色方框**表示一个 agent。造单个 agent 的方法，就是**给 LLM 一段提示词，让它扮演某个角色**。
+
+比如研究员 agent 的提示词：
+
+> 你是一个研究智能体，擅长分析市场趋势与竞品。请为太阳镜产品做在线调研，分析市场趋势，并总结竞品正在做什么。
+
+给平面设计师、文案各写一段对应的角色提示词，配上各自的工具，三个 agent 就建好了。
+
+## 10. 线性工作流：分工、并行、可复用
+
+三个 agent 建好之后，让它们协作产出最终报告，最直接的方式就是一条**线性计划**。
+
+以"为太阳镜做一个夏季营销活动"为例，数据是这样流动的：
+
+1. 把这个提示词交给**研究员 agent**；
+2. 研究员写出一份报告："这是当前太阳镜的趋势和竞品的 offerings"；
+3. 这份报告喂给**平面设计师**，它看研究给出的数据，产出几张数据可视化和美术方案；
+4. 这些资产全部交给**文案**，它把研究和视觉输出拼成最终的营销宣传册。
+
+这么做有两个好处：
+
+- **一次只专注一件事**。你可以花时间把平面设计师 agent 打磨到最好，同时你的同事在打磨研究员和文案 agent，最后拼起来就是整套多智能体系统。
+- **agent 可以复用**。做完营销宣传册的设计师，也许能改成更通用的版本——既能做宣传册，也能做社媒配图，还能给网页画插图。
+
+所以找 agent 边界的办法就是问：**这个任务我会雇哪些人**。答案往往就是你的 agent 清单，而且其中一些 agent 天生就适合在别的应用里复用。
+
+## 11. 用 agent 做规划：manager 其实是第四个 agent
+
+线性计划是一种做法。另一种更复杂的做法是**用多个 agent 来做规划**。
+
+前面讲规划时，是给 LLM 一组**工具**去调。现在换个做法：给 LLM 一组**agent**，让它去请这些 agent 帮忙。
+
+提示词变成这样：
+
+> 你是一个营销经理，你有一个由以下 agent 组成的团队可以协作。
+
+后面附上每个 agent 的描述，然后要求它返回分步计划。这和"用工具做规划"几乎一模一样，**唯一区别是绿色的工具框换成了紫色的 agent 框**。
+
+它给出的计划可能是：
+
+1. 请研究员调研当前太阳镜趋势，然后回报；
+2. 请平面设计师出图，然后回报；
+3. 请文案写稿；
+4. 最后由 LLM 自己 review / 反思一下，把报告再改进一遍。
+
+执行时按顺序把第 1 步交给研究员，结果传给设计师，再传给文案，最后做一次反思收尾就完成了。
+
+这里有个很值得记住的视角：**左边这个做调度的 LLM，其实就是第四个 agent**——一个营销经理，负责定方向、派活给研究员、设计师、文案。
+
+所以这不是"3 个 agent + 一个调度器"，而是**4 个 agent 的集合**：一个营销经理 agent 协调另外三个。
+
+## 12. 四种通信模式：线性、层级、深层级、全对全
+
+多智能体系统里有一个关键设计决策：**agent 之间怎么通信**。这本身是个难题——就像公司里画组织架构图一样，找出"人怎么协作最高效"并不容易。这个领域还在硬研究中，但已经浮现出几种常见模式。
+
+| 模式 | 结构 | 特点 |
+|---|---|---|
+| 线性（linear） | A → B → C，或 A、B 的输出都交给 C | 最简单，最常见 |
+| 层级（hierarchical） | 一个 manager 与若干成员通信、汇总再转发 | 也很常见，实现简单 |
+| 深层级（deep hierarchy） | 部分成员自己再下挂子 agent | 更复杂，用得少 |
+| 全对全（all-to-all） | 任何人随时可以找任何人 | 结果难预测，少数实验项目在用 |
+
+![图3 多智能体的三种通信模式](/articles/andrew-ng-agentic-ai-module5-planning-multi-agent/d3_comm_patterns.png)
+
+### 12.1 线性
+
+营销团队那条线：研究员先干，然后平面设计师，然后文案。通信是纯线性的——研究员把结果交给设计师，研究员和设计师的输出都交给文案。
+
+这是目前最常见的两种通信模式之一。
+
+### 12.2 层级
+
+就是上一节"用 agent 做规划"那个例子：一个 manager 和多名成员通信并协调他们的工作。经理叫研究员干活、拿回报告，再发给设计师、拿回报告，再发给文案。
+
+实现上的建议：**让成员把结果交回 manager，而不是让研究员直接把结果发给设计师和文案**，代码会简单很多。这类"一个经理协调若干 agent"的结构也非常常见。
+
+### 12.3 深层级
+
+还是营销经理派活给研究员、设计师、文案，但**研究员自己下挂两个 agent**：一个专门做网络调研（web researcher），一个专门做事实核查（fact checker）；设计师自己单干；文案下挂一个初稿作者（style writer）和一个引用核查（citation checker）。
+
+这是一棵多层组织树，某些 agent 自己会调子 agent。确实有应用在用，但比单层层级复杂得多，目前用得少。
+
+### 12.4 全对全
+
+这个模式执行起来最有挑战，只有少数实验性项目在用：**任何人都可以在任何时候找任何人说话**。
+
+实现方式：给四个 agent 的提示词里都写明"另外还有三个 agent 你可以调用"。当某个 agent 决定给另一个发消息，这条消息就进入接收方的"收件箱"；接收方可以先想一会儿，再决定什么时候回复。
+
+于是一群人就在那里互相聊，直到各自宣布自己这摊活干完了；也可能等到所有人都觉得够了，或者等到文案认为"够好了"，这时才产出最终结果。
+
+实践中 Andrew 觉得**全对全的结果相当难预测**。如果某个应用本来就不需要强控制——比如做个营销宣传册，做得不好也无所谓，重跑一遍看会不会不一样——那可以容忍一点混乱与不可预测性，他也确实见过一些开发者在用。
+
+最后提一句：现在已经有相当多框架专门支持搭多智能体系统，上面这些通信模式实现起来都相对容易，值得拿来实验。
+
+## 13. 收尾：五个模块串成一条线
+
+最后一支视频是整门课的收尾。回看走过的路：
+
+- **第一个模块**：agentic AI 能做出哪些以前做不了的应用；然后开始看关键设计模式——反思（reflection），一个能给应用带来不小性能提升的简单办法；以及工具使用 / 函数调用（tool use / function calling），它扩展了 LLM 应用的能力边界，其中**代码执行**是特别重要的一个特例。
+- **之后大量篇幅讲评估（evals）与错误分析（error analysis）**：怎么用一套有纪律的流程，一边构建、一边分析，从而高效地持续提升智能体系统的表现。Andrew 说这部分（课程的第四个模块）是他认为你长期做 agentic AI 时**最实用**的材料。
+- **本模块**：规划与多智能体系统，能搭出强大得多的系统，尽管更难控制、更难预测，属于进阶类型。
+
+他的一个观察：很多公司面试时考核的能力，差不多就是这门课里教的这些技能。所以他希望这门课也能给你带来新的职业机会，并且你该继续往下做。
+
+不管是为了好玩还是为了实际工作，这套新能力都值得用起来。最后一句是：**把这些技能拿去，负责任地用，然后去造点酷东西。**
+
+## 14. 一图速览
+
+| 主题 | 一句话 | 关键取舍 |
+|---|---|---|
+| 规划设计模式 | LLM 先写分步计划，再逐步执行，每步带上任务与工具上下文 | 不用预先写死顺序 ↔ 运行时不可控 |
+| 计划格式 | JSON / XML 让下游代码可靠解析；纯文本最不可靠 | 明确性 ↔ 表达自由度 |
+| 代码即计划 | 让 LLM 写 Python（pandas 上千函数）当计划，胜过不停造窄工具 | 表达力 ↔ 需要沙箱 |
+| code as action | 论文实测：代码 > JSON > 纯文本 | — |
+| 规划成熟度 | agentic coding 里已经很好用，其他领域仍在实验 | 成熟 ↔ 探索 |
+| 多智能体 | 复杂任务按"雇一个团队"来拆，每个角色一个 agent | 分工清晰 ↔ 协调开销 |
+| 造 agent | 一段角色提示词 + 该角色需要的工具 | — |
+| 线性工作流 | 研究 → 设计 → 文案，可并行开发、可复用 | 简单 ↔ 只能单向 |
+| 用 agent 做规划 | manager 本身也是 agent，于是变成 4 个 agent | 灵活 ↔ 更难调试 |
+| 通信模式 | 线性 / 层级 / 深层级 / 全对全 | 可控 ↔ 涌现能力 |
+
+<<<en>>>
+
+> Compiled from the Feishu doc "20261213- Andrew Ng《Agentic AI》-Module 5学习笔记" — the full video transcripts of Module 5 (the final module) of Andrew Ng's short course *Agentic AI*. The source was an English/Chinese sentence-by-sentence transcript with timecodes; this version removes timecodes, merges spoken repetition, and reorganizes the material into 12 topics while keeping every tool name, number, and insight. (The auto-generated captions contain ASR errors — LLM was transcribed as "DLLM", "DLM", "LM", "arm", and "OM"; all are restored to LLM here.)
+
+## Table of Contents
+
+1. [Module overview: stop hard-coding the steps](#1-module-overview-stop-hard-coding-the-steps)
+2. [The planning design pattern: from a sunglasses store to an email assistant](#2-the-planning-design-pattern-from-a-sunglasses-store-to-an-email-assistant)
+3. [Plan formats: make it parseable by downstream code](#3-plan-formats-make-it-parseable-by-downstream-code)
+4. [Planning with code: why "build more tools" is a dead end](#4-planning-with-code-why-build-more-tools-is-a-dead-end)
+5. [How well code-as-plan works, and its two limits](#5-how-well-code-as-plan-works-and-its-two-limits)
+6. [Where planning stands: mature only inside agentic coding](#6-where-planning-stands-mature-only-inside-agentic-coding)
+7. [Multi-agent systems: why not one agent?](#7-multi-agent-systems-why-not-one-agent)
+8. [From task to roles: three real decompositions](#8-from-task-to-roles-three-real-decompositions)
+9. [Building an agent: one role prompt plus its own tools](#9-building-an-agent-one-role-prompt-plus-its-own-tools)
+10. [The linear workflow: separation, parallel work, reuse](#10-the-linear-workflow-separation-parallel-work-reuse)
+11. [Planning with agents: the manager is the fourth agent](#11-planning-with-agents-the-manager-is-the-fourth-agent)
+12. [Four communication patterns: linear, hierarchical, deep, all-to-all](#12-four-communication-patterns-linear-hierarchical-deep-all-to-all)
+13. [Wrap-up: five modules in one line](#13-wrap-up-five-modules-in-one-line)
+14. [One-glance summary](#14-one-glance-summary)
+
+## 1. Module overview: stop hard-coding the steps
+
+This is the final module of the course, and its theme is **highly autonomous agents**: you no longer hard-code in advance the sequence of steps to take; the system is more flexible and decides for itself which steps to take to accomplish a task.
+
+Two threads run through the module, matching the last two design patterns:
+
+- **Planning**: have the LLM write out a step-by-step plan first, then execute it one step at a time.
+- **Multi-agent systems**: not one agent but a collection of agents collaborating on the same task.
+
+The five videos run in this order: the planning pattern at a high level → what a plan actually looks like and how to parse and execute it → expressing plans as code → multi-agent systems and "planning with agents" → communication patterns and the course wrap-up.
+
+Both threads share a cost that Andrew keeps returning to: **you give up some control**. Since the developer no longer specifies the steps, you don't fully know in advance what will happen at runtime. What you get in exchange is a significantly wider range of things the model may decide to try.
+
+## 2. The planning design pattern: from a sunglasses store to an email assistant
+
+### 2.1 Sunglasses customer service: one query, three tools
+
+Suppose you run a sunglasses retail store and keep inventory in a database. You want a customer service agent that can answer questions like:
+
+> Do you have any round sunglasses in stock that are under 100 dollars?
+
+That query is actually fairly complex, because it requires **three things in sequence**: look through product descriptions to see which glasses are round, then check what's in stock, then see what's under 100 dollars — only then can you answer "yes, we carry the classic model."
+
+To cover this and a wide range of other queries, you give the LLM a set of tools:
+
+| Tool | Purpose |
+|---|---|
+| get item descriptions | Look up descriptions (to decide if a pair is round) |
+| check inventory | Check stock |
+| process item returns | Handle returns (not needed here, but needed for other queries) |
+| get item price | Look up price |
+| check past transactions | Look up purchase history |
+| process item sale | Process a sale |
+
+Then you write a prompt like: **"You have access to the following tools"**, describe each of the six (or more) tools, and tell it to return a step-by-step plan to carry out the user's request.
+
+For this query, a reasonable plan is three steps:
+
+1. Use get item descriptions to find the round sunglasses;
+2. Use check inventory to see whether they're in stock;
+3. Use get item price to see whether the in-stock items are under 100 dollars.
+
+Then comes execution. **The text of step one** (the line shown in red in the slides) goes to the LLM together with extra context — the original user query, the available tools, background information — and it will call get item descriptions and pick out the round ones.
+
+The output of step one then goes to the LLM together with **the step-two instructions** (the line shown in blue), and it executes step two: take the two pairs of round sunglasses just found and check inventory. That output goes in again with the step-three instructions to get the price. Finally, that output is fed back one last time to generate the final answer for the user.
+
+This is simplified: **a real plan is usually far more detailed than these one-line instructions**. But the skeleton is exactly this — the LLM writes a multi-step plan, then you task it to execute each step in turn with the right surrounding context about what the task is and which tools exist.
+
+![Fig 1 The planning pattern: write a plan, then execute it step by step](/articles/andrew-ng-agentic-ai-module5-planning-multi-agent/d1_planning_loop_en.png)
+
+### 2.2 Change the request, change the plan
+
+The exciting part is that **we never decided the sequence of tool calls in advance**.
+
+If the customer asks something different — "I'd like to return the gold-frame glasses I bought, but not the metal-frame ones" — the LLM comes up with a different plan: figure out from past transactions and item descriptions which pairs they bought and which one is gold-framed, then call process item return.
+
+So an agent that can plan can carry out a much wider range of tasks, including ones that need many different tools in many different orders.
+
+### 2.3 Second example: an email assistant
+
+The instruction: "Reply to that email invitation from Bob about dinner in New York, tell him I'll attend, and archive the email."
+
+The tools it gets are four: search email, move email, delete email, send email. The prompt is the same shape — here are your tools, return a step-by-step plan.
+
+A reasonable plan:
+
+1. Use search email to find Bob's email mentioning dinner and New York;
+2. Generate and send an email confirming attendance;
+3. Move that email to the archive folder.
+
+Execution is isomorphic: step-one text plus context triggers search email; its output plus step-two instructions produces and sends the reply; assuming the send succeeded, that output plus step-three instructions moves Bob's email into the archive.
+
+## 3. Plan formats: make it parseable by downstream code
+
+A plan written in prose is hard for downstream code to parse. So many developers **ask the LLM to output the plan in JSON**, which lets downstream code know exactly what each step is, clearly and unambiguously. All the leading LLMs are good at producing JSON at this point.
+
+The system prompt looks roughly like: here are your tools, **create a step-by-step plan in JSON format**, and describe the JSON schema in enough detail. The output looks something like:
+
+```json
+[
+  {
+    "step": 1,
+    "description": "Find the round sunglasses",
+    "tool": "get_item_descriptions",
+    "arguments": {"style": "round"}
+  },
+  {
+    "step": 2,
+    "description": "Check whether those models are in stock",
+    "tool": "check_inventory",
+    "arguments": {"items": ["classic_round"]}
+  },
+  {
+    "step": 3,
+    "description": "Confirm the in-stock models are under 100 dollars",
+    "tool": "get_item_price",
+    "arguments": {"items": ["classic_round"]}
+  }
+]
+```
+
+It's a list, and each item has clear keys: which step, what the step does, which tool to use, what arguments to pass. Compared with writing the plan in English, this lets downstream code **execute the plan reliably, one step at a time**.
+
+Besides JSON, some developers use **XML**, with tags marking which step is which. Fewer use **markdown**, which is somewhat more ambiguous to parse. **Plain text is the least reliable** of the options.
+
+The conclusion: **JSON or XML** are the good choices for getting an unambiguous plan out of an LLM.
+
+## 4. Planning with code: why "build more tools" is a dead end
+
+### 4.1 A coffee machine sales spreadsheet: tools breed tools
+
+Suppose you want a system that answers questions about coffee machine sales based on a spreadsheet of past sales. You give the LLM a set of spreadsheet tools:
+
+| Tool | Purpose |
+|---|---|
+| get column max | Max of a column (e.g. "what's the most expensive coffee") |
+| get column mean | Mean of a column |
+| get column min | Min of a column |
+| get column median | Median of a column |
+| filter rows | Filter rows by condition |
+| sum rows | Sum over rows |
+
+Now the user asks: "Which month had the highest sales of hot chocolate?"
+
+It is possible with these tools, but convoluted: use filter rows to extract January hot-chocolate transactions and compute stats, then repeat for February, March, April, May, all the way through December, then take the max. It works, but it's not a good solution.
+
+Worse is the next query: "How many unique transactions were there last week?" The tools are insufficient, so you end up creating a new one, get unique entries. Then: "What were the amounts of the last five transactions?" You need yet another tool.
+
+In practice Andrew has seen teams do exactly this — the more queries they hit, the more tools they build, trying to give the LLM enough tools to cover everything anyone might ask about the dataset. **The approach is brittle and inefficient**, and the team ends up permanently dealing with edge cases.
+
+![Fig 2 Express the plan as code: stop building a tool per query](/articles/andrew-ng-agentic-ai-module5-planning-multi-agent/d2_code_as_plan_en.png)
+
+### 4.2 A better way: let the LLM write code
+
+The better approach is a different prompt: **"Please write code to solve the user's query and return your answer as Python code"**, delimited with `<execute_python>` tags.
+
+The LLM then writes code: load the spreadsheet with pandas, and then — **this is the plan** — make sure the date column is parsed a certain way, sort by date, select the last five transactions, keep only the price column.
+
+Those are steps one through five of the plan, all expressed in code.
+
+Why this works so well: Python plus pandas has **hundreds or even thousands of built-in functions**, and the LLM has seen an enormous amount of data about when to call which one. Letting it write code means letting it choose freely from that huge library and string the choices together into a plan for a fairly complex query. You no longer hand-build a narrow tool for every question.
+
+### 4.3 Second example: unique transactions last week
+
+Same idea. Asked "how many unique transactions last week," the generated plan is: read the CSV, parse the date column, define the time window, filter rows, drop duplicate rows, count. The details don't matter — the point is that it naturally produced a four-step plan with each step expressed as code you can simply execute to get the user their answer.
+
+**Conclusion**: for applications where the task can plausibly be done by writing code, letting the LLM express its plan in executable code is a very powerful technique.
+
+## 5. How well code-as-plan works, and its two limits
+
+### 5.1 Evidence: code beats JSON, JSON beats prose
+
+The lecture cites a diagram adapted from a research paper by Xinyao Wang and others. Across the many models and tasks they examined, **"code as action" — inviting the LLM to write code and take actions through that code — is superior to having it write JSON and then translating the JSON into actions or text**.
+
+The chart also shows a clear ladder:
+
+| Plan representation | Result |
+|---|---|
+| Writing code (code as action) | Best |
+| Writing a JSON plan | Next |
+| Writing a plan in plain text | Weakest |
+
+### 5.2 Limit one: not every application fits
+
+Some applications genuinely need you to hand the LLM your own **custom tools**, and there writing code doesn't apply. So it isn't universal.
+
+### 5.3 Limit two: you need a safe place to run code
+
+The caveat from the tool-use module applies here too: **you need a safe execution environment, such as a sandbox**. Andrew admits that, although it's probably not best practice, plenty of developers he knows don't use one.
+
+## 6. Where planning stands: mature only inside agentic coding
+
+Planning already **works well in highly agentic coding systems**. Ask an agentic coding tool to write a complex piece of software and it will often produce a detailed plan first: build this component, then a second, then a third, maybe even plan to test components along the way. That plan becomes a checklist, and it executes the checklist one item at a time — which genuinely works for building increasingly complex software.
+
+In most other applications, planning is still **experimental and not widely adopted**. The reason is straightforward:
+
+- **It's harder to control.** Because the developer doesn't specify what to do, you don't know in advance what plan it will produce at runtime.
+- So outside agentic coding, adoption in other sectors is still growing.
+
+Andrew's own read: this is exciting technology that will keep getting better and show up in more and more applications. What he likes about it is precisely that **you don't need to hard-code the sequence of steps for a complex task**.
+
+The trade-off is explicit: **give up some control, and significantly increase the range of things the model may try**. His positioning for the technique is "cutting edge, not fully mature outside agentic coding — where it works really well — but with plenty of room to grow."
+
+## 7. Multi-agent systems: why not one agent?
+
+Everything so far was about building a single agent. In a multi-agent (multi-agentic) workflow, a **collection of agents** collaborates to do things for you.
+
+People hearing about this for the first time often ask: why do I need multiple agents? Isn't it the same LLM being prompted over and over, on the same one computer?
+
+Andrew offers two analogies he finds useful:
+
+- **Processes and threads.** Even when I do things on a single computer, we decompose work into multiple processes or threads. There's one CPU, but thinking about how to break work into multi-process programs makes it easier for me as a developer to write the code.
+- **Hiring people.** For a complex task, instead of asking "what's the one person I might hire to do this," ask "would it make sense to hire a team of three or four people with different roles."
+
+In practice he finds this mental framework genuinely useful for agentic-system developers: **stop asking "who is the one person I'd hire," and ask "would three or four different roles make sense here"** — which gives you another way to decompose a complex task into subtasks and build them one at a time.
+
+## 8. From task to roles: three real decompositions
+
+| Task | Natural role split |
+|---|---|
+| Create marketing assets (a brochure for sunglasses) | Researcher (trends, competitors) + graphic designer (charts, visuals) + writer (pull research and visuals into a brochure, or write an article) |
+| Produce a research report | Researcher (online research) + statistician (compute statistics) + lead writer + editor (polish it) |
+| Prepare a legal case | Associates + paralegals + an investigator |
+
+The common thread: **complex tasks already decompose naturally** into subtasks that people with different skills can carry out. Real law firms staff cases exactly this way, and our intuition about human teams gives us the decomposition for free.
+
+### 8.1 Marketing assets: tools per role
+
+Expanding the three roles, the question worth asking is: **what tools does each role need?**
+
+- **Researcher**: analyze market trends and research competitors. To produce a report on trends and what competitors are doing, the natural tool is **web search** — just as a human researcher given this task would need to search online.
+- **Graphic designer**: create visualizations and artwork. It needs **image generation and manipulation APIs**; or, much like the coffee machine example, it may need **code execution** to generate charts.
+- **Writer**: turn the research into report text and marketing copy. This role **needs no tools at all** beyond what an LLM already does — generating text.
+
+## 9. Building an agent: one role prompt plus its own tools
+
+The lecture uses **purple boxes** to denote an agent. You build an individual agent by **prompting an LLM to play a role**.
+
+For the researcher agent, the prompt might be:
+
+> You are a research agent, an expert at analyzing market trends and competitors. Carry out online research to analyze market trends for the sunglasses product, and summarize what competitors are doing.
+
+Write a matching role prompt for the graphic designer and the writer, give each its tools, and you have three agents.
+
+## 10. The linear workflow: separation, parallel work, reuse
+
+With three agents built, the simplest way to have them collaborate is a **linear plan**.
+
+Take "create a summer marketing campaign for sunglasses." The data flows like this:
+
+1. Give that prompt to the **research agent**;
+2. It writes a report: here are the current sunglasses trends and the competitive offerings;
+3. That report goes to the **graphic designer**, which looks at the data and produces a few data visualizations and artwork options;
+4. All those assets go to the **writer**, which combines the research and the visual output into the final marketing brochure.
+
+Two advantages:
+
+- **One thing at a time.** You can spend your time building the best graphic designer agent you can, while collaborators build the researcher and the writer; at the end you string it all together.
+- **Agents are reusable.** Having built a designer for marketing brochures, you might generalize it to also produce social media posts and illustrate web pages.
+
+So the way to find agent boundaries is to ask: **which people would I hire for this task**. The answer is usually your agent list — and some of those agents will naturally be reusable in other applications.
+
+## 11. Planning with agents: the manager is the fourth agent
+
+A linear plan is one option. A more complex option is **planning with multiple agents**.
+
+Earlier, planning meant giving an LLM a set of **tools** to call. Now give it a set of **agents** to call on:
+
+> You're a marketing manager. You have the following team of agents to work with.
+
+Then describe each agent and ask for a step-by-step plan. This is very much like planning with tools — **the only difference is that the green tool boxes are replaced by purple agent boxes**.
+
+The plan might be:
+
+1. Ask the researcher to research current sunglasses trends and report back;
+2. Ask the graphic designer to create the images and report back;
+3. Ask the writer to write the report;
+4. Finally, review or reflect on the report and improve it once.
+
+Execution passes step one to the researcher, its output to the designer, then to the writer, and finishes with one reflection step.
+
+There's a valuable reframing here: **the LLM doing the orchestrating on the left is itself a fourth agent** — a marketing manager who sets direction and delegates to the researcher, designer, and writer.
+
+So this isn't "three agents plus an orchestrator"; it's **a collection of four agents**: a marketing manager coordinating the other three.
+
+## 12. Four communication patterns: linear, hierarchical, deep, all-to-all
+
+One key design decision in multi-agent systems is **how the agents communicate**. It's genuinely hard — designing an org chart for people is already complex — and it's an area of active research, but a few patterns have emerged.
+
+| Pattern | Structure | Notes |
+|---|---|---|
+| Linear | A → B → C, or outputs of A and B both go to C | Simplest; among the most common |
+| Hierarchical | One manager communicates with members, collects and forwards | Also very common; easy to implement |
+| Deep hierarchy | Some members have their own sub-agents | More complex; used less often |
+| All-to-all | Anyone may message anyone at any time | Hard to predict; a few experimental projects |
+
+![Fig 3 Three communication patterns for multi-agent systems](/articles/andrew-ng-agentic-ai-module5-planning-multi-agent/d3_comm_patterns_en.png)
+
+### 12.1 Linear
+
+The marketing team: researcher first, then graphic designer, then writer. Communication is purely linear — the researcher hands off to the designer, and both the researcher's and designer's outputs go to the writer.
+
+This is one of the two most common patterns in use today.
+
+### 12.2 Hierarchical
+
+This is the "planning with agents" example from the previous section: a manager communicates with several team members and coordinates their work. The manager calls on the researcher, gets the report back, sends it to the designer, gets that back, sends it to the writer.
+
+An implementation note: **have members hand results back to the manager** rather than having the researcher send directly to the designer and writer — the code will be simpler. This "one manager coordinating a number of agents" structure is very common.
+
+### 12.3 Deep hierarchy
+
+Same marketing manager delegating to researcher, designer, writer, but now **the researcher has two agents of its own**: a web researcher and a fact checker. The graphic designer works alone. The writer has an initial style writer and a citation checker.
+
+This is a multi-level organization tree where some agents call sub-agents. It is used in some applications, but it's much more complex than a one-level hierarchy, so it's less common today.
+
+### 12.4 All-to-all
+
+The most challenging to execute, and used by only a handful of experimental projects: **anyone is allowed to talk to anyone else at any time**.
+
+Implementation: prompt all four agents telling them there are three other agents they could call on. Whenever an agent decides to message another, the message is added to the receiver's inbox; the receiver can think for a while and decide when to reply.
+
+So the group just talks to each other until, say, each declares it's done with its part — or until everyone thinks it's good enough, or the writer concludes it is good enough — and that's when you generate the final output.
+
+In practice Andrew finds the results **hard to predict**. For applications that don't need strong control — if the marketing brochure isn't great, that's okay, just run it again and see if you get something different — you can tolerate a bit of chaos and unpredictability, and he does see some developers using this pattern.
+
+Finally: plenty of frameworks now support building multi-agent systems, and they make these communication patterns relatively easy to implement, so they're worth using to experiment.
+
+## 13. Wrap-up: five modules in one line
+
+The last video wraps up the whole course. Looking back:
+
+- **The first module**: what applications agentic AI makes possible that weren't before; then the key design patterns — reflection, a simple way to give an application a nice performance boost, and tool use / function calling, which expands what an LLM application can do, with **code execution** as one especially important case.
+- **A lot of time on evaluations and error analysis**: how to drive a disciplined process of building and analyzing so you keep improving performance efficiently. Andrew calls this material (the course's fourth module) the part you'll find **most useful** as you keep building agentic systems for a long time.
+- **This module**: planning and multi-agent systems, which let you build much more powerful systems — although harder to control and harder to predict — advanced types of systems.
+
+One observation of his: job interviews often try to assess pretty much exactly the skills taught in this course. So he hopes the course opens up new professional opportunities, and that you go further.
+
+Whether for fun or for professional work, this new set of things you can build is worth enjoying. His closing line: **take these skills, use them responsibly, and go build cool stuff.**
+
+## 14. One-glance summary
+
+| Topic | In one sentence | Key trade-off |
+|---|---|---|
+| Planning pattern | The LLM writes a multi-step plan, then executes it step by step with task and tool context | No hard-coded order ↔ runtime is unpredictable |
+| Plan formats | JSON / XML let downstream code parse reliably; plain text is least reliable | Unambiguity ↔ expressive freedom |
+| Planning with code | Let the LLM write Python (pandas has thousands of functions) instead of hand-building narrow tools | Expressiveness ↔ you need a sandbox |
+| Code as action | Measured in research: code > JSON > plain text | — |
+| Maturity of planning | Works well in agentic coding; still experimental elsewhere | Maturity ↔ exploration |
+| Multi-agent | Decompose a complex task as "hire a team"; one agent per role | Clear separation ↔ coordination cost |
+| Building an agent | One role prompt plus the tools that role needs | — |
+| Linear workflow | Research → design → write; parallel development, reusable agents | Simple ↔ one-directional |
+| Planning with agents | The manager is itself an agent, so it becomes four agents | Flexible ↔ harder to debug |
+| Communication patterns | Linear / hierarchical / deep / all-to-all | Control ↔ emergent behavior |
