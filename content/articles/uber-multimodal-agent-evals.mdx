@@ -1,0 +1,656 @@
+---
+title:
+  zh: "Uber 多模态 Agent 闭环评估学习笔记：把生产反馈变成过 benchmark 的配置"
+  en: "Closed-Loop Evals for a Multimodal Agent at Uber Scale — Study Notes"
+description:
+  zh: "Uber 如何评估一个改进食物照片的多模态 agent：从图像理解、路由、编辑到发布的全链路，如何用人类标注校准路由器，如何把生产不一致变成经过 benchmark 验证的配置更新，以及 reward hacking、瑞士奶酪式防护与市场指标闭环。配四张手绘流程图。"
+  en: "How Uber evaluates a multimodal agent that enhances food photos: the full chain from understanding, routing, editing to publishing; calibrating the router with human labels; turning production disagreement into benchmark-passed config updates; reward hacking, Swiss-cheese guardrails, and marketplace metrics. Four hand-drawn diagrams."
+date: "2026-12-13"
+tags: [ai-evals, multimodal-agent, uber, closed-loop, learning-notes]
+category: ai
+readingMinutes: 25
+---
+
+<<<zh>>>
+
+> 整理自 Soumya Gupta 与 Jai Chopra（Uber）在 AI Engineer World's Fair 2026 的演讲《Building Closed-Loop Evals for a Multimodal Agent at Uber Scale》。原始材料为 ai.engineer 站点的 source-backed 校对稿，并对照演讲字幕（`_transcript.txt`）补充了讲者背景与现场表述。本整理版按主题重新组织，完整保留演讲中的数字、案例与设计取舍，章末附一图速览。
+
+> **讲者**：Soumya Gupta（Uber）、Jai Chopra（Uber）　|　**场合**：AI Engineer World's Fair 2026　|　**视频 ID**：31GUkCBD-Uc
+
+> **前置知识**：熟悉 LLM agent、结构化 JSON 输出，以及分类的精确率与召回率，有助于理解这套评估设计。
+
+> **讲者背景**：Soumya Gupta 是 Uber 的 ML 工程师与技术负责人（Tech Lead），负责架构和规模化生产级的生成式 AI 与计算机视觉系统；Jai Chopra 是 Uber Applied AI 团队的产品负责人，此前曾在 Cruise 和多家初创公司工作。两人同属 Uber 的计算机视觉团队。
+
+## 目录
+
+1. [模块总览：评估对象是一整条决策链](#1-模块总览评估对象是一整条决策链)
+2. [起点：900 亿美元市场里的照片难题](#2-起点900-亿美元市场里的照片难题)
+3. [边界：真实性与多样性不能丢](#3-边界真实性与多样性不能丢)
+4. [执行链：理解、路由、编辑、发布全程留痕](#4-执行链理解路由编辑发布全程留痕)
+5. [评估路由器：把视觉判断变成分类问题](#5-评估路由器把视觉判断变成分类问题)
+6. [两个失败案例：漏判如何变成失真](#6-两个失败案例漏判如何变成失真)
+7. [自动调优：把生产不一致变成过 benchmark 的配置](#7-自动调优把生产不一致变成过-benchmark-的配置)
+8. [编辑回路：为每张图定制 prompt，再把失败退回去](#8-编辑回路为每张图定制-prompt再把失败退回去)
+9. [定义更好：原图 vs 编辑后的成对比较](#9-定义更好原图-vs-编辑后的成对比较)
+10. [三类隐性失败：过度矫正、物理不合理、不确定](#10-三类隐性失败过度矫正物理不合理不确定)
+11. [发布是独立一步：瑞士奶酪模型](#11-发布是独立一步瑞士奶酪模型)
+12. [不止一条反馈环：诊断器升维](#12-不止一条反馈环诊断器升维)
+13. [上线之后：用转化和市场切片收口](#13-上线之后用转化和市场切片收口)
+14. [一图速览](#14-一图速览)
+
+
+## 1. 模块总览：评估对象是一整条决策链
+
+这场演讲的骨架只有一句：**要评估的不是"一张图改得好看不好看"，而是从理解、路由、编辑到发布的一整条决策链，以及这条链怎么随着生产反馈自我进化。**
+
+Soumya Gupta 与 Jai Chopra 讲了 Uber 如何评估一个多模态 agent：它负责增强 Uber Eats 商户的食物照片，同时保住真实性与顾客信任。他们的流水线把图像依次送过「理解 → 编辑 → 迭代 QA → 最终发布关卡」；施加忠实度检查、有边界的再生成、可观测性、回滚和分层防护；并监控市场指标来调优生产表现。
+
+贯穿始终的三条关键结论：
+
+1. 当菜单描述与照片冲突时，图像增强模型可能会凭空「造出」食物去迎合文字。如果菜单承诺八只鸡翅、照片里只有六只，模型就可能补上两只。
+2. Uber 用新鲜生产样本上「agent 标注与人类标注的不一致」来触发自动调参；一份新配置只有在通过原有 benchmark 之后，才能进入生产环境。
+3. Uber 把失败的编辑连同原始输入和 QA 反馈一起退回。有一例红薯条编辑，在 QA 指出份量和摆盘不真实之后，第二次尝试通过了。
+
+下面按这条链路展开，最后一章是一图速览。
+
+
+## 2. 起点：900 亿美元市场里的照片难题
+
+先看清问题发生在哪里。这不是一个"把图修好看"的审美任务，而是一个规模化的工程与摄影混合问题。
+
+### 2.1 一组背景数字
+
+外卖市场如何改进数百万张食物照片，同时让它们始终如实反映顾客将收到的东西？规模让这既是工程问题，也是摄影问题。Jai Chopra 给出几个背景数字：约 **900 亿美元**的年市场交易额（marketplace run rate）、**20%** 的同比增长、覆盖 **10,000 座城市**、每月新增数百万件商品。这些是演讲的上下文数据，未指明统计区间；其中的市场交易额不应被读作 Uber 的营收。Chopra 说，这个外卖市场的规模可与 Uber 的出行业务相比。
+
+### 2.2 图片就是第一印象
+
+照片往往是顾客对商户的第一印象。它决定一个人是继续滑动、点开商品，还是加入购物车。视频也正变得越来越重要，扩大了市场需要处理的视觉内容量。但独立商户的照片常常反映不出食物的品质，他们的限制很现实：**时间**、**摄影技巧**和**成本**。专业拍摄很贵，尤其在菜单变动、需要再来一轮拍摄时。
+
+![一张展示「缺乏信任 / 真实性挑战」的幻灯片，说明商户照片为何需要改进。](/articles/uber-multimodal-agent-evals/01-merchant-photos.webp)
+
+> 图：一张展示「缺乏信任 / 真实性挑战」的幻灯片，说明商户照片为何需要改进。
+
+
+## 3. 边界：真实性与多样性不能丢
+
+好看的图片只有在顾客信任它时才有用。于是"改图"这件事，从一开始就被几条不能退让的约束框住了。
+
+### 3.1 顾客不信 AI 图
+
+更好看的图片只有在顾客信任它们时才有用。演讲把消费者对 AI 生成图片的怀疑，描述成产品的一项约束：消费者想要真实、看起来逼真的图片，但其中很大一部分人不信任任何由 AI 生成的东西——打开 Uber 应用，顾客最不想看到的就是浏览那些像 AI 生成的餐品。因此，一次编辑必须忠实于原食物、保留商户品牌，并避免让每家餐厅看起来都一样。**一句统一的编辑 prompt 就能抹平市场的多样性**，哪怕它的每一张单独输出都很精致。
+
+### 3.2 输入不能被一视同仁
+
+输入本身也不适合被一视同仁。在全球市场里，照片的问题各不相同：清晰度差、构图偏、色彩弱，还有其他质量问题，组合千差万别。用户生成内容又增加了更多变化。因此增强必须有选择性：改进该改进的，保留本来就好的。目标也不止于单张图片，而是市场层面的结果——避免某家的收益只是从别家那里抢来的、安全上线、持续学习，并把运营成本控制在可管理的范围。
+
+### 3.3 两个都不可取的极端
+
+有两个都不可取的极端。确定性的规则系统提供控制，但在图片的长尾分布上会变得脆弱；不受约束的 agent 有创造的自由度、能泛化，却可能违反那些让一次编辑「可接受」的安全要求。Uber 的设计是让 agent 在明确的护栏之内有行动空间。接下来的架构描述，是对生产系统简化但具代表性的说明。
+
+![从「更多控制」到「更多自主」的光谱图：在明确护栏内给 agent 行动空间。](/articles/uber-multimodal-agent-evals/02-bounded-agency.webp)
+
+> 图：从「更多控制」到「更多自主」的光谱图：在明确护栏内给 agent 行动空间。
+
+
+## 4. 执行链：理解、路由、编辑、发布全程留痕
+
+一条图片走过五个阶段，每一步都可被单独评估。而让整条链可诊断的前提，是每一步都留下记录。
+
+### 4.1 五步走完一条增广路径
+
+执行路径从**图像理解与路由**开始。一个多模态 LLM 描述照片并产出结构化输出，路由器依据这份判断在「增强」和「跳过」之间选择。跳过即保留原图；增强则把图片交给编辑 agent，它从 QA agent 拿到反馈，可以在循环里修改自己的工作。如果反复尝试仍失败，系统就不发布编辑后的图片；成功的候选会进入最终的后处理和 QA，再上架菜单。
+
+![执行链全景：理解 → 路由 → 编辑 → QA → 发布，含跳过分支与 K 次迭代回环](/articles/uber-multimodal-agent-evals/d1_pipeline.png)
+
+> 图：执行链全景：理解 → 路由 → 编辑 → QA → 发布，含跳过分支与 K 次迭代回环
+
+
+### 4.2 一切都要记下来
+
+每个阶段都被记录下来。在 Chopra 描述的形式里，各 agent 的记录并排放在一个扁平的 JSON 结构中，让工程和产品同事都能看到完整个案，同一批记录也支持汇总分析。下面是一条「跳过」路径的示意记录，把决策以及下游工作「没有发生」都写得很明确：
+
+```json
+{
+  "image_understanding": {
+    "assessment": "No enhancement needed"
+  },
+  "router": {
+    "decision": "skip"
+  },
+  "image_editing": null,
+  "editing_qa": null,
+  "publish_ready_qa": null,
+  "outcome": "keep_original"
+}
+```
+
+这些字段名是为了说明扁平排布，并不是复刻 Uber 的 schema。它的价值在于：调查某个个案的人，既能看到发生了什么，也能看到哪些阶段根本没被调用。
+
+> **先有日志，才有优化。** 没有执行记录，就几乎没有证据去诊断失败、建立学习回路。
+
+Chopra 点名 [Arize](https://arize.com/docs/ax/instrument/what-are-traces) 是 Uber 的可观测性平台。这里描述的扁平 JSON 排布是 Uber 的执行表示，并不是说 Arize 的通用 trace 模型是扁平的。
+
+
+## 5. 评估路由器：把视觉判断变成分类问题
+
+路由是整个系统里最先被单独拎出来做评估的环节。诀窍在于：不让模型直接拍板，而是先让它"说出所见"，再把这份结构化描述变成一个可打分、可对照人类判断的分类问题。
+
+### 5.1 结构化输出 + rubric
+
+路由器把图像连同它的文字描述和元数据一起输入。模型以结构化形式描述所见，这份输出再按一份带通过/失败标准的 rubric 打分，得出「增强还是跳过」的决策。这把视觉判断与路由选择分开，给团队留下一个可评估的分类问题。混淆矩阵能暴露正确的决策与漏判，精确率与召回率衡量结果的不同侧面。
+
+### 5.2 从 2×2 到 n×n
+
+更复杂的路由，除了决定「要不要编辑」，还能选择执行策略：
+
+| 路由问题      | 评估结构       | 权衡点         |
+| --------- | ---------- | ----------- |
+| 增强还是跳过    | 2 × 2 混淆矩阵 | 哪些图片需要干预？   |
+| 在多个分支中选一个 | n × n 混淆矩阵 | 哪种分支适合每个输入？ |
+
+例如，某个分支可以把图片发给更小、更低延迟的模型，以降低费用和等待时间，代价可能是质量。更大的混淆矩阵里，每个格子都能帮助暴露：输入是否到达了合适的分支。
+
+![路由器评估：结构化描述 + rubric → 分类问题，2×2 到 n×n 混淆矩阵，人类标注作基准](/articles/uber-multimodal-agent-evals/d2_router_eval.png)
+
+> 图：路由器评估：结构化描述 + rubric → 分类问题，2×2 到 n×n 混淆矩阵，人类标注作基准
+
+
+### 5.3 人类标注是第一版的基准
+
+对首个版本，Soumya Gupta 把人类标注当作模型要对齐的参照。过程从一个覆盖地域、菜品类型和图片质量的有代表性的数据集开始。标注员拿到客观指南，以减少主观偏差和噪音。团队随后运行 agent，把输出与这份黄金数据集对比，持续调优直到上线的护栏通过。对路由而言，那条护栏是**召回率**：系统不应让坏图片漏过去。
+
+
+## 6. 两个失败案例：漏判如何变成失真
+
+两个真实案例，把"路由错了"的代价讲得很具体：一个是多做了无用功，一个是可能凭空造出食物。
+
+### 6.1 芝士汉堡：不该修的被修了
+
+芝士汉堡的例子，说明了不必要干预的代价。一张高质量的照片被错误地送去增强。Gupta 说，这等于付了算力成本却没有任何质量提升，同时还把一张本已不错的照片暴露在退化的风险里。正确地决定「不动这张图」，本身就是产品质量控制的一部分。
+
+### 6.2 六只还是八只：图文冲突
+
+鸡翅的例子暴露了另一种风险：照片里是六只鸡翅，而菜品描述写的是八块。Gupta 把路由器的放行视为一次召回漏判。下游的危险在于，编辑 agent 会试图「补齐」这个不一致，凭空再生成两只鸡翅——那样就符合了文字，却违背了对照片的忠实。这个例子让多模态评估变得关键：图像和它的描述可能互相矛盾，而编辑绝不能靠凭空捏造食物来悄悄抹平这个矛盾。即便离线模型已通过初始评估，这类长尾失败依然可能发生。
+
+
+## 7. 自动调优：把生产不一致变成过 benchmark 的配置
+
+静态模型撑不住不断变化的生产分布。Uber 的解法是把"人类发现的不一致"接成一条自动回路，并在回路出口设一道 benchmark 闸门。
+
+### 7.1 静态模型撑不住长尾
+
+静态模型无法无限期地覆盖不断变化的生产分布。Uber 定期采样生产数据，交给人类标注员，使用与离线 benchmark 相同的指南。agent 与标注不一致的案例，会进入一个总管的**诊断 agent（diagnoser agent）**，由它定位问题并触发自动调参。调优后的 agent 必须通过既定的黄金数据集指标才能上线，否则循环继续。虽然这里以路由为例，Gupta 说这套能力适用于每个组件。
+
+### 7.2 诊断器 + Reflect / Synthesize
+
+诊断 agent 可以写配置、触发调优流水线，无需人来手动编排这些步骤。但这种自动化仍依赖人类标注样本进入回路。这个区别很重要：**人类的判断确立目标，而由配置驱动的机制负责诊断、优化和发布评估。**
+
+在自动调参内部，prompt 优化器把工作分给 **Reflect（反思）** 和 **Synthesize（综合）** 两步：
+
+1. 在未见过的人类标注样本上评估目标 agent，识别匹配与不匹配。
+2. 让 Reflect 检查不匹配的案例，过滤噪音，找出系统性问题。
+3. 把这份反馈和当前 agent 配置交给 Synthesize，产出更新后的配置。
+4. 对更新后的 agent 跑 benchmark。若通过，就把新版本注册到 agent 配置库。
+5. 让下一次生产运行加载这个已注册的版本。
+
+![自动调优闭环：生产采样 → 人工标注 → 诊断器 → Reflect/Synthesize → benchmark → 配置库 → 下轮上线](/articles/uber-multimodal-agent-evals/d3_tuning_loop.png)
+
+> 图：自动调优闭环：生产采样 → 人工标注 → 诊断器 → Reflect/Synthesize → benchmark → 配置库 → 下轮上线
+
+
+### 7.3 benchmark 是晋升闸门
+
+这让「被提出的配置」与「有资格上生产的配置」区分开来：benchmark 就夹在两者之间。
+
+自动化回路还对护栏设有可观测性，并有快速回滚机制。Benchmark 控制晋升；监控和回滚负责处理晋升之后才暴露的问题。
+
+![目标 agent → 评估引擎 → 未见过的样本 → prompt 优化器（Reflect / Synthesize）→ benchmark → agent 配置库的完整闭环。](/articles/uber-multimodal-agent-evals/06-continuous-tuning.webp)
+
+> 图：目标 agent → 评估引擎 → 未见过的样本 → prompt 优化器（Reflect / Synthesize）→ benchmark → agent 配置库的完整闭环。
+
+
+## 8. 编辑回路：为每张图定制 prompt，再把失败退回去
+
+到了真正改图的环节，系统不会用一句通用 prompt 走天下：它先为这张图生成专属指令，再把 QA 的失败反馈连同原始输入一起退回去迭代。
+
+### 8.1 三步一圈
+
+一张图进入增强环节后，系统会专门为它生成一条 prompt。prompt 的生成会参考图像描述，以及路由 agent 关于「需要改进什么」的指令。生成的 prompt 驱动图像增强，随后经过一个多维度的 QA 关卡，检查摆盘、忠实度、色彩等属性。
+
+### 8.2 pass at K 与覆盖失败
+
+一个未通过的候选，会把 QA 反馈**连同原始输入一起**退回给 prompt 生成环节。于是下一次尝试既有最初的任务，也有「哪里出了问题」的证据。这是一个有边界的循环：在 K 次迭代内，系统要么拿到通过编辑关卡的候选，要么接受一次覆盖失败（coverage hit）、不产出被采纳的增强。它不会因为已经为生成某个编辑花了算力，就非得把这个编辑发布出去。
+
+在红薯条（sweet potato fries）的例子里，第一次编辑因份量不对、摆盘不真实而未通过 QA；收到反馈后，第二次编辑通过了。Gupta 把这个指标称为 **pass at K**，描述为第 K 次迭代时的通过率，并预期更多反馈会提高采纳率。演讲没有说明这个总比率是「累计到 K 次尝试」还是「只在第 K 次测量」，因此实现这个指标前，必须先把定义讲清楚。
+
+
+## 9. 定义更好：原图 vs 编辑后的成对比较
+
+生成侧的评估用"把两张图并排放"的方式判断有没有变好。难点不在比较本身，而在"更好"由谁来定义。
+
+### 9.1 pairwise 与保密标准
+
+生成侧的评估使用**成对比较（pairwise comparison）**：把输入图和输出图并排放在一起，判断输出是否更好。这需要一个产品层面对「更好」的定义，而不只是审美偏好。Uber 让 rubric 与产品、设计、政策和法务对齐。具体标准属于商业机密，但公开的维度包括忠实度、完整性、自然度和真实感。判断结果可以是「是」「否」或「不确定」。
+
+### 9.2 加虾与去酱汁
+
+两个例子，把「添加了无依据的内容」和「丢掉了原有内容」区分开：
+
+| 编辑         | 未通过的判据            | 改动了什么        |
+| ---------- | ----------------- | ------------ |
+| 添加了虾       | 忠实度（Faithfulness） | 引入了输入中不存在的食物 |
+| 去掉了寿司下面的酱汁 | 完整性（Completeness） | 删除了原菜品的一部分   |
+
+两种输出看上去都可能很合理。把它们与原图对比，才能看清为什么两者都不是可接受的增强。
+
+
+## 10. 三类隐性失败：过度矫正、物理不合理、不确定
+
+有些失败不是"改错了"，而是"改对了形式、错了实质"；还有些失败，是系统在证据不足时本该停下却没停。
+
+### 10.1 奖励作弊：从过度创意到过度保守
+
+反馈也可能把编辑引向一个没有帮助的解法。有个例子里，第一次富有创意的编辑被否决，下一次尝试就过度矫正成一只通用的陶瓷碗。Chopra 把这称为奖励作弊（reward hacking）：agent 为了回应 QA 而变得过度保守。像素可以变化很大，却没有产生有意义的改进。一个只奖励「发生变化」的评估器，会漏掉「换了一张图」与「做了一次有用的编辑」之间的区别。
+
+### 10.2 物体连贯性与物理合理性
+
+另一个输出里，一只盘子盖住了酱汁。这是**物体连贯性与物理合理性**的失败，也说明了底层图像编辑模型的局限如何传导到上层产品。Uber 有时会与前沿模型团队分享这些失败，并与他们一起处理底层问题。因此，应用层的 QA 既要找出 agent 配置或许能解决的失误，也要找出执行编辑的模型本身的弱点。
+
+### 10.3 不确定，就是拒绝的理由
+
+不确定性本身就是停下的理由。在云吞（wonton）的例子里，输入和输出都没有清楚证明有八只。系统无法确信地核对数量，于是就在生产环境里否决了这个结果。`unsure`（不确定）这个结果有实际后果：当一个相关主张无法核实时，一张看起来合理的图片也不会通过。
+
+
+## 11. 发布是独立一步：瑞士奶酪模型
+
+通过编辑 QA，并不等于可以发布。候选还要再过一道视角更整体的关卡。
+
+通过编辑 QA，并不是最终的发布决定。候选仍要经过后处理和**上架就绪 QA（publish-ready QA）**，包括额外的政策和质量检查。这道最后的关卡视角更整体，能标出前面阶段本该发现的问题。
+
+Chopra 用瑞士奶酪模型解释这种冗余：每一层检查都有缝隙，于是系统用相互重叠的多层，降低某个失败抵达生产环境的概率。有些检查是故意重复的。最后一道关卡的目的，是减少「逃逸的失败」，即便上游评估器已经放行了候选。
+
+
+## 12. 不止一条反馈环：诊断器升维
+
+人类标注回路只是反馈来源之一。Uber 把诊断器抬到所有 agent 之上，让内部测试和真实产品体验产生的信号，也能汇入同一套调优机制。
+
+### 12.1 标注回路之外还有别的信号
+
+人类标注回路负责处理漂移、与离线 benchmark 对齐，但它只是反馈来源之一。上线前的内部测试、以及真实产品中的体验，会产生额外的信号。
+
+### 12.2 诊断器接收所有回路的反馈
+
+为了容纳这些信号，Uber 把诊断器放在各个 agent 之上：它接收不同回路的反馈，识别哪个组件需要改进，并把配置工作路由给一个或多个 agent。
+
+内部测试既收集点赞/点踩的判断，也收集自由文本反馈。商户、设计团队和其他 Uber 产品团队贡献的观察，会回流到诊断和调优中。在推送最新配置之前，系统会重放被标记的案例——既包括坏例子，也包括好例子——并对指标跑 benchmark。一条投诉可以触发调查，但配置的晋升仍取决于重放和评估。
+
+![内部 dogfooding 循环幻灯片：把模型评估回路之外的反馈也纳入诊断。](/articles/uber-multimodal-agent-evals/11-stakeholder-feedback.webp)
+
+> 图：内部 dogfooding 循环幻灯片：把模型评估回路之外的反馈也纳入诊断。
+
+
+## 13. 上线之后：用转化和市场切片收口
+
+评估没有停在"这张图过没过 QA"。它跟着已部署的系统进入市场，用业务指标继续判断。
+
+生产评估延伸到市场质量与健康度。Chopra 重点讲了转化：顾客是否把商品加入购物车、是否转化、是否完成下单。这些是被监控的目标；演讲没有给出任何具体的转化提升数字。
+
+在生产规模上，数据可以按地域、设备类型和菜品类型切片。这些切片能揭示哪些地方结果变好了、哪些细分人群可能需要不同的调优。因此，学习过程不止于「一次编辑是否通过了 QA」：它跟随已部署的系统进入市场，再用细分层面的证据指导后续的改动。
+
+---
+
+**一句话收口：评估对象是一整条决策链——从看图、路由、编辑、发布，到用生产反馈把配置更新过 benchmark 再上线；人类的判断确立目标，配置驱动的闭环负责逼近它。**
+
+
+
+## 14. 一图速览
+
+
+![一图速览：评审三问、前向执行链与两条反馈回路的全景](/articles/uber-multimodal-agent-evals/d4_at_a_glance.png)
+
+> 图：一图速览：评审三问、前向执行链与两条反馈回路的全景
+
+
+| 维度 | 要点 |
+|---|---|
+| **评估对象** | 不是单张图好不好看，而是理解 → 路由 → 编辑 → 发布 → 监控的整条决策链 |
+| **问题规模** | 900 亿美元年市场交易额、20% 同比增长、10,000 城、每月新增数百万商品 |
+| **三条约束** | 忠实原食物 + 保留商户品牌 + 不做同质化；一句统一 prompt 会抹平多样性 |
+| **两条设计极端** | 确定性规则（可控但脆弱）vs 无约束 agent（有创造性但越界）；取护栏内的行动空间 |
+| **先决条件** | 全程留痕（扁平 JSON），技术/非技术都能查个案、做汇总；没有日志就没有优化 |
+| **路由评估** | 结构化描述 + rubric → 分类问题；2×2（改/不改）到 n×n（选哪个分支）混淆矩阵 |
+| **第一版基准** | 人类标注作黄金标准；代表性数据集 + 客观指南；路由护栏是召回率 |
+| **两个失败案例** | 汉堡：好图被误改，白花算力还有退化风险；鸡翅 6 vs 8：模型可能凭空补两只 |
+| **自动调优** | 生产采样 → 人工标注 → 不一致触发诊断器 → Reflect/Synthesize 改配置 → 过 benchmark 才晋升 |
+| **编辑回路** | 每张图定制 prompt → 增强 → 多维 QA；失败连原始输入一起退回，K 次内通过或覆盖失败（pass at K） |
+| **定义"更好"** | pairwise 成对比较；标准对齐产品/设计/政策/法务且保密；维度含忠实、完整、自然、真实 |
+| **三类隐性失败** | reward hacking（过度保守换陶瓷碗）、物体/物理不合理（盘子盖酱汁）、unsure 就否决（云吞数不清） |
+| **发布关卡** | publish-ready QA + 瑞士奶酪式多层冗余，降低失败逃逸到生产的概率 |
+| **反馈不止一条** | 诊断器升维，收纳 dogfooding、点赞点踩、商户/设计反馈；重放案例 + benchmark 后才发配置 |
+| **上线指标** | 转化（加购 → 转化 → 下单）；按地域/设备/菜品切片定位改进；演讲未给具体提升数字 |
+
+*本模块结语：没有好的 eval，就没有可以信任、可以累积的产品改进——这也是 Uber 愿意为这条闭环投入的原因。*
+
+---
+
+*来源：AI Engineer World's Fair 2026，Soumya Gupta & Jai Chopra（Uber），《Building Closed-Loop Evals for a Multimodal Agent at Uber Scale》，视频 https://www.youtube.com/watch?v=31GUkCBD-Uc 。本文依据 ai.engineer 站点 source-backed 文章整理翻译，并对照演讲字幕（`_transcript.txt`）补充了讲者背景与消费者信任部分的表述。*
+
+<<<en>>>
+
+> Adapted from the talk *Building Closed-Loop Evals for a Multimodal Agent at Uber Scale* by Soumya Gupta and Jai Chopra at AI Engineer World's Fair 2026. The source is the site's source-backed essay on ai.engineer, cross-checked against the talk transcript (`_transcript.txt`) for speaker background and on-stage phrasing. Reorganized by topic with all numbers, cases, and design trade-offs preserved; a one-page summary closes the notes.
+
+> **Speakers**: Soumya Gupta (Uber), Jai Chopra (Uber)　|　**Venue**: AI Engineer World's Fair 2026　|　**Video ID**: 31GUkCBD-Uc
+
+> **Prerequisites**: Familiarity with LLM agents, structured JSON output, and precision/recall for classification helps when reading this piece.
+
+> **Speaker background**: Soumya Gupta is an ML engineer and Tech Lead at Uber, architecting and scaling production-grade generative AI and computer-vision systems. Jai Chopra is a product lead on Uber's Applied AI team and previously worked at Cruise and several startups. Both are on Uber's computer-vision team.
+
+## Table of Contents
+
+1. [Overview: the unit of evaluation is a whole decision chain](#1-overview-the-unit-of-evaluation-is-a-whole-decision-chain)
+2. [The starting point: the photo problem in a $90B marketplace](#2-the-starting-point-the-photo-problem-in-a-90b-marketplace)
+3. [Boundaries: authenticity and diversity are non-negotiable](#3-boundaries-authenticity-and-diversity-are-non-negotiable)
+4. [The execution chain: understand, route, edit, publish — all logged](#4-the-execution-chain-understand-route-edit-publish--all-logged)
+5. [Evaluating the router: turning visual judgment into a classification problem](#5-evaluating-the-router-turning-visual-judgment-into-a-classification-problem)
+6. [Two failure cases: how a miss becomes distortion](#6-two-failure-cases-how-a-miss-becomes-distortion)
+7. [Automatic tuning: turning production disagreement into a benchmark-passed config](#7-automatic-tuning-turning-production-disagreement-into-a-benchmark-passed-config)
+8. [The editing loop: a tailored prompt per image, then feedback flows back](#8-the-editing-loop-a-tailored-prompt-per-image-then-feedback-flows-back)
+9. [Defining "better": pairwise comparison of original vs edited](#9-defining-better-pairwise-comparison-of-original-vs-edited)
+10. [Three subtle failures: over-correction, physical implausibility, uncertainty](#10-three-subtle-failures-over-correction-physical-implausibility-uncertainty)
+11. [Publishing is a separate step: the Swiss-cheese model](#11-publishing-is-a-separate-step-the-swiss-cheese-model)
+12. [More than one feedback loop: the diagnoser one level up](#12-more-than-one-feedback-loop-the-diagnoser-one-level-up)
+13. [After launch: closing the loop with conversion and market slices](#13-after-launch-closing-the-loop-with-conversion-and-market-slices)
+14. [At a glance](#14-at-a-glance)
+
+
+## 1. Overview: the unit of evaluation is a whole decision chain
+
+The skeleton of the whole talk is one line: **what gets evaluated is not "is this one photo prettier," but the entire decision chain from understanding, routing, and editing to publishing — and how that chain evolves with production feedback.**
+
+Soumya Gupta and Jai Chopra explain how Uber evaluates a multimodal agent that enhances food photos for Uber Eats merchants while preserving authenticity and customer trust. Their pipeline moves images through "understanding → editing → iterative QA → final publish gate," applying faithfulness checks, bounded regeneration, observability, rollback, and layered guardrails, then monitoring marketplace metrics to tune production performance.
+
+Three conclusions run through the whole talk:
+
+1. When a menu description conflicts with the photo, the enhancement model may "invent" food to match the text. If the menu promises eight chicken wings and the photo shows six, the model may add two.
+2. Uber uses disagreement between agent labels and human labels on fresh production samples to trigger automatic tuning; a new config reaches production only after passing the original benchmark.
+3. Uber sends failed edits back together with the original input and QA feedback. In one sweet-potato-fries case, the second attempt passed after QA flagged wrong portion size and unrealistic plating.
+
+The rest follows this chain; the last chapter is a one-page summary.
+
+
+## 2. The starting point: the photo problem in a $90B marketplace
+
+First, where does the problem live? This is not an aesthetic task of "make the image nicer" — it is a scaled engineering-and-photography problem.
+
+### 2.1 A set of background numbers
+
+How do you improve millions of food photos in a delivery marketplace while keeping them faithful to what the customer will receive? Scale makes it both an engineering and a photography problem. Jai Chopra gives a few background numbers: roughly **$90 billion** in annual marketplace run rate, **20%** year-over-year growth, coverage of **10,000 cities**, and millions of new items added each month. These are context figures from the talk with no stated measurement window; the run rate should not be read as Uber's revenue. Chopra notes that the delivery marketplace is now comparable in scale to Uber's rides business.
+
+### 2.2 The photo is the first impression
+
+The photo is often a customer's first impression of a merchant. It decides whether someone keeps scrolling, opens an item, or adds it to the cart. Video is also growing, expanding the volume of visual content the marketplace must handle. But independent merchants' photos often fail to reflect the quality of the food, and their constraints are real: **time**, **photography skill**, and **cost**. Professional shoots are expensive, especially when menus keep changing and another round is needed.
+
+![A slide illustrating the "lack of trust / authenticity challenge" behind why merchant photos need improvement.](/articles/uber-multimodal-agent-evals/01-merchant-photos.webp)
+
+> Figure: A slide illustrating the "lack of trust / authenticity challenge" behind why merchant photos need improvement.
+
+
+## 3. Boundaries: authenticity and diversity are non-negotiable
+
+A good-looking photo only helps if customers trust it. So "editing an image" is framed from the start by a few constraints that cannot be traded away.
+
+### 3.1 Customers don't trust AI images
+
+A better-looking image only helps if customers trust it. The talk frames consumer skepticism toward AI-generated images as a product constraint: consumers want authentic, realistic-looking photos, yet a large share of them distrust anything generated by AI — the last thing a customer wants when opening the Uber app is to browse food photos that look AI-generated. An edit must therefore stay faithful to the original dish, preserve the merchant's brand, and avoid making every restaurant look the same. **A single unified editing prompt erases the marketplace's diversity**, even if every individual output is polished.
+
+### 3.2 Inputs can't all be treated the same
+
+The inputs shouldn't be treated uniformly either. In a global marketplace, photo problems vary: low sharpness, poor composition, weak color, and other quality issues in countless combinations. User-generated content adds still more variation. Enhancement must therefore be selective: improve what needs improving, keep what is already good. The goal is not a single image but a marketplace-level outcome — avoid one merchant's gain coming at another's expense, ship safely, keep learning, and hold operating costs in check.
+
+### 3.3 Two extremes, both unacceptable
+
+There are two extremes, neither acceptable. A deterministic rule-based system offers control but is brittle on the long tail of image quality; an unconstrained agent has creative freedom and can generalize, but may violate the safety requirements that make an edit "acceptable." Uber's design gives the agent room to act inside explicit guardrails. What follows is a simplified but representative description of the production system.
+
+![A spectrum from "more control" to "more autonomy": giving the agent room to act inside explicit guardrails.](/articles/uber-multimodal-agent-evals/02-bounded-agency.webp)
+
+> Figure: A spectrum from "more control" to "more autonomy": giving the agent room to act inside explicit guardrails.
+
+
+## 4. The execution chain: understand, route, edit, publish — all logged
+
+An image passes through five stages, each individually evaluable. What makes the whole chain diagnosable is that every step leaves a record.
+
+### 4.1 Five stages of an enhancement path
+
+The path starts with **image understanding and routing**. A multimodal LLM describes the photo and produces structured output; the router chooses between "enhance" and "skip." Skip keeps the original; enhance sends the image to the editing agent, which receives feedback from a QA agent and can revise its own work in a loop. If repeated attempts fail, the system publishes no edited image; successful candidates go to final post-processing and QA before being listed on the menu.
+
+![The execution chain: understand → route → edit → QA → publish, with a skip branch and a K-iteration retry loop.](/articles/uber-multimodal-agent-evals/d1_pipeline_en.png)
+
+> Figure: The execution chain: understand → route → edit → QA → publish, with a skip branch and a K-iteration retry loop.
+
+### 4.2 Log everything
+
+Each stage is logged. In the form Chopra describes, each agent's record sits side by side in a flat JSON structure, letting engineering and product colleagues inspect an individual case and aggregate data for analysis. Below is an illustrative record for a "skip" path, making both the decision and the fact that downstream work "did not happen" explicit:
+
+```json
+{
+  "image_understanding": {
+    "assessment": "No enhancement needed"
+  },
+  "router": {
+    "decision": "skip"
+  },
+  "image_editing": null,
+  "editing_qa": null,
+  "publish_ready_qa": null,
+  "outcome": "keep_original"
+}
+```
+
+These field names illustrate the flat layout and are not a copy of Uber's schema. The value is that someone investigating a case can see both what happened and which stages never ran.
+
+> **Logs first, optimization second.** Without execution records, there is almost no evidence to diagnose failures or build a learning loop.
+
+Chopra names [Arize](https://arize.com/docs/ax/instrument/what-are-traces) as Uber's observability platform. The flat JSON layout described here is Uber's representation, not a claim that Arize's general trace model is flat.
+
+
+## 5. Evaluating the router: turning visual judgment into a classification problem
+
+Routing is the first component singled out for evaluation. The trick is not to let the model decide directly: first have it "say what it sees," then turn that structured description into a classifiable, scoreable problem that can be checked against human judgment.
+
+### 5.1 Structured output + rubric
+
+The router takes the image together with its text description and metadata. The model describes what it sees in structured form, and that output is scored against a rubric with pass/fail criteria to produce the "enhance or skip" decision. This separates visual judgment from the routing choice, leaving the team a classifiable, evaluable problem. A confusion matrix exposes correct decisions and misses; precision and recall measure different sides of the result.
+
+### 5.2 From 2×2 to n×n
+
+More complex routing, beyond "edit or not," can also select an execution strategy:
+
+| Routing question | Evaluation structure | Trade-off |
+| --- | --- | --- |
+| Enhance or skip | 2 × 2 confusion matrix | Which images need intervention? |
+| Choose one of several branches | n × n confusion matrix | Which branch fits each input? |
+
+For example, one branch can send the image to a smaller, lower-latency model, cutting cost and wait time at a possible quality cost. In the larger confusion matrix, each cell helps reveal whether an input reached the right branch.
+
+![Router evaluation: structured description + rubric → classification problem, from 2×2 to n×n confusion matrices, with human labels as the baseline.](/articles/uber-multimodal-agent-evals/d2_router_eval_en.png)
+
+> Figure: Router evaluation: structured description + rubric → classification problem, from 2×2 to n×n confusion matrices, with human labels as the baseline.
+
+### 5.3 Human labels are the first-version baseline
+
+For the first version, Soumya Gupta treats human labels as the reference the model should align with. The process starts with a representative dataset spanning regions, dish types, and image quality. Annotators get objective guidelines to reduce subjective bias and noise. The team then runs the agent, compares its output against this gold dataset, and keeps tuning until the launch guardrail passes. For routing, that guardrail is **recall**: the system should not let a bad image slip through.
+
+
+## 6. Two failure cases: how a miss becomes distortion
+
+Two real cases make the cost of a routing error concrete: one does needless work, the other may invent food.
+
+### 6.1 Cheeseburger: the image that shouldn't have been edited
+
+The cheeseburger case shows the cost of unnecessary intervention. A high-quality photo is wrongly sent for enhancement. Gupta says this means paying compute for no quality gain while exposing an already-good photo to the risk of degradation. Correctly deciding "leave this image alone" is itself part of product quality control.
+
+### 6.2 Six or eight: image–text conflict
+
+The chicken-wing case exposes another risk: the photo shows six wings while the dish description says eight pieces. Gupta treats the router's pass as a recall miss. The downstream danger is that the editing agent will try to "fill in" the inconsistency, generating two more wings out of thin air — matching the text but betraying faithfulness to the photo. This is what makes multimodal evaluation critical: the image and its description can contradict each other, and editing must never quietly resolve that by inventing food. Even after an offline model passes its initial evaluation, such long-tail failures still occur.
+
+
+## 7. Automatic tuning: turning production disagreement into a benchmark-passed config
+
+A static model cannot keep up with a shifting production distribution. Uber's answer is to wire "disagreement found by humans" into an automatic loop, with a benchmark gate at the exit.
+
+### 7.1 Static models can't handle the long tail
+
+A static model cannot cover a changing production distribution indefinitely. Uber regularly samples production data and sends it to human annotators using the same guidelines as the offline benchmark. Cases where the agent disagrees with the annotators go to a supervising **diagnoser agent**, which locates the problem and triggers automatic tuning. The tuned agent must pass the established gold-dataset metrics before it can go live; otherwise the loop continues. Gupta says this capability applies to every component, though the example is routing.
+
+### 7.2 Diagnoser + Reflect / Synthesize
+
+The diagnoser can write configs and trigger the tuning pipeline without a human orchestrating the steps. But this automation still depends on human-labeled samples entering the loop. The distinction matters: **human judgment sets the target; the config-driven machinery handles diagnosis, optimization, and evaluation for release.**
+
+Inside automatic tuning, a prompt optimizer splits the work into **Reflect** and **Synthesize**:
+
+1. Evaluate the target agent on unseen human-labeled samples, identifying matches and mismatches.
+2. Have Reflect inspect the mismatches, filter noise, and find systematic issues.
+3. Pass that feedback and the current agent config to Synthesize, which produces an updated config.
+4. Run the benchmark on the updated agent. If it passes, register the new version in the agent config store.
+5. Have the next production run load the registered version.
+
+### 7.3 The benchmark is the promotion gate
+
+This separates a "proposed config" from one "eligible for production": the benchmark sits between the two.
+
+The automatic loop also has observability over the guardrails and fast rollback. Benchmarks control promotion; monitoring and rollback handle problems that only surface after promotion.
+
+![The full closed loop: target agent → eval engine → unseen samples → prompt optimizer (Reflect/Synthesize) → benchmark → agent config store.](/articles/uber-multimodal-agent-evals/06-continuous-tuning.webp)
+
+> Figure: The full closed loop: target agent → eval engine → unseen samples → prompt optimizer (Reflect/Synthesize) → benchmark → agent config store.
+
+![The automatic tuning loop: production sampling → human labeling → diagnoser → Reflect/Synthesize → benchmark → config store → next production run.](/articles/uber-multimodal-agent-evals/d3_tuning_loop_en.png)
+
+> Figure: The automatic tuning loop: production sampling → human labeling → diagnoser → Reflect/Synthesize → benchmark → config store → next production run.
+
+
+## 8. The editing loop: a tailored prompt per image, then feedback flows back
+
+At the edit stage, the system does not use one generic prompt for everything: it generates a dedicated instruction for this image, then sends QA's failure feedback back together with the original input for iteration.
+
+### 8.1 Three steps, one loop
+
+When an image enters enhancement, the system generates a dedicated prompt for it. Prompt generation draws on the image description and the routing agent's instructions about what needs improvement. The generated prompt drives image enhancement, which then passes through a multi-dimensional QA gate checking plating, faithfulness, color, and other attributes.
+
+### 8.2 Pass at K and coverage misses
+
+A failed candidate sends QA feedback **together with the original input** back to prompt generation. The next attempt therefore has both the original task and evidence of "what went wrong." This is a bounded loop: within K iterations, the system either obtains a candidate that passes the edit gate or accepts a coverage miss and produces no adopted enhancement. It does not publish an edit just because it already spent compute generating one.
+
+In the sweet-potato-fries example, the first edit failed QA for wrong portion size and unrealistic plating; after feedback, the second passed. Gupta calls this metric **pass at K**, described as the success rate at the K-th iteration, with more feedback expected to raise the adoption rate. The talk does not say whether this total rate is "cumulative through K attempts" or "measured only at attempt K," so the definition must be pinned down before implementing the metric.
+
+
+## 9. Defining "better": pairwise comparison of original vs edited
+
+Generation-side evaluation puts the two images side by side to judge whether the output is better. The hard part is not the comparison itself but who defines "better."
+
+### 9.1 Pairwise and the confidential standard
+
+Generation-side evaluation uses **pairwise comparison**: the input and output images are placed side by side and judged on whether the output is better. This needs a product-level definition of "better," not just aesthetic preference. Uber aligns its rubric with product, design, policy, and legal. The specific criteria are confidential, but the public dimensions include faithfulness, completeness, naturalness, and realism. The verdict can be "yes," "no," or "unsure."
+
+### 9.2 Added shrimp and removed sauce
+
+Two examples separate "adding unsupported content" from "dropping original content":
+
+| Edit | Failed criterion | What changed |
+| --- | --- | --- |
+| Added shrimp | Faithfulness | Introduced food absent from the input |
+| Removed the sauce under the sushi | Completeness | Deleted part of the original dish |
+
+Both outputs can look reasonable. Only comparing them against the original reveals why neither is an acceptable enhancement.
+
+
+## 10. Three subtle failures: over-correction, physical implausibility, uncertainty
+
+Some failures are not "edited wrong" but "right in form, wrong in substance"; others are cases where the system should have stopped because the evidence wasn't there.
+
+### 10.1 Reward hacking: from over-creative to over-conservative
+
+Feedback can also steer the edit toward an unhelpful solution. In one case, a creative first edit was rejected, and the next attempt over-corrected into a generic ceramic bowl. Chopra calls this reward hacking: the agent becomes over-conservative to satisfy QA. Pixels can change substantially without producing a meaningful improvement. An evaluator that only rewards "something changed" misses the difference between "a different image" and "a useful edit."
+
+### 10.2 Object coherence and physical plausibility
+
+In another output, a plate covers the sauce. This is a failure of **object coherence and physical plausibility**, and it shows how limits in the underlying image-editing model propagate into the product. Uber sometimes shares these failures with frontier-model teams and works with them on the root cause. Application-layer QA must therefore catch both mistakes an agent config might fix and weaknesses in the model doing the editing.
+
+### 10.3 Uncertainty is a reason to refuse
+
+Uncertainty is itself a reason to stop. In the wonton case, neither input nor output clearly shows eight. Unable to confirm the count, the system rejects the result in production. The `unsure` verdict has a real consequence: when a relevant claim cannot be verified, a plausible-looking photo still does not pass.
+
+
+## 11. Publishing is a separate step: the Swiss-cheese model
+
+Passing edit QA does not mean it can be published. The candidate must clear one more, more holistic gate.
+
+Passing edit QA is not the final publishing decision. The candidate still goes through post-processing and **publish-ready QA**, including additional policy and quality checks. This last gate takes a more holistic view and can flag issues earlier stages should have caught.
+
+Chopra uses the Swiss-cheese model to explain this redundancy: every layer of checks has holes, so overlapping layers reduce the chance that any single failure reaches production. Some checks are deliberately repeated. The last gate's purpose is to cut "escaped failures," even when upstream evaluators have already passed the candidate.
+
+
+## 12. More than one feedback loop: the diagnoser one level up
+
+The human-labeling loop is only one source of feedback. Uber lifts the diagnoser above all agents so that signals from internal testing and real product experience can feed the same tuning machinery.
+
+### 12.1 Signals beyond the labeling loop
+
+The human-labeling loop handles drift and alignment with the offline benchmark, but it is only one feedback source. Pre-launch internal testing and real product experience generate additional signals.
+
+### 12.2 The diagnoser receives every loop's feedback
+
+To absorb these signals, Uber places the diagnoser above the agents: it takes feedback from different loops, identifies which component needs improvement, and routes config work to one or more agents.
+
+Internal testing collects both thumbs-up/thumbs-down judgments and free-text feedback. Observations from merchants, design teams, and other Uber product teams flow back into diagnosis and tuning. Before pushing the latest config, the system replays flagged cases — both bad and good examples — and benchmarks the metrics. A complaint can trigger an investigation, but promotion still depends on replay and evaluation.
+
+![An internal dogfooding loop: feedback beyond the model-eval loop also feeds diagnosis.](/articles/uber-multimodal-agent-evals/11-stakeholder-feedback.webp)
+
+> Figure: An internal dogfooding loop: feedback beyond the model-eval loop also feeds diagnosis.
+
+
+## 13. After launch: closing the loop with conversion and market slices
+
+Evaluation doesn't stop at "did this image pass QA." It follows the deployed system into the marketplace and keeps judging it with business metrics.
+
+Production evaluation extends to marketplace quality and health. Chopra focuses on conversion: whether customers add items to the cart, convert, and complete orders. These are the monitored targets; the talk gives no specific conversion-lift numbers.
+
+At production scale, data can be sliced by geography, device type, and dish type. These slices reveal where outcomes improved and which segments may need different tuning. The learning process therefore goes beyond "did one edit pass QA": it follows the deployed system into the market and uses segment-level evidence to guide later changes.
+
+---
+
+**One-line close: the unit of evaluation is a whole decision chain — from seeing, routing, editing, and publishing to using production feedback to push config updates through the benchmark and back online; human judgment sets the target, and a config-driven loop works to approach it.**
+
+
+## 14. At a glance
+
+
+![At a glance: the three review gates, forward execution chain, and two feedback loops.](/articles/uber-multimodal-agent-evals/d4_at_a_glance_en.png)
+
+> Figure: At a glance: the three review gates, forward execution chain, and two feedback loops.
+
+
+| Dimension | Key point |
+|---|---|
+| **Unit of evaluation** | Not whether one image looks better, but the whole chain: understand → route → edit → publish → monitor |
+| **Problem scale** | $90B annual run rate, 20% growth, 10,000 cities, millions of new items per month |
+| **Three constraints** | Faithful to the original dish + preserve merchant brand + avoid homogenization; one unified prompt erases diversity |
+| **Two extremes** | Deterministic rules (controllable but brittle) vs unconstrained agent (creative but overruns); take agency inside guardrails |
+| **Prerequisite** | Log everything (flat JSON), technical and non-technical alike can inspect cases and aggregate; no logs, no optimization |
+| **Router eval** | Structured description + rubric → classification; 2×2 (edit/no edit) to n×n (which branch) confusion matrices |
+| **First baseline** | Human labels as gold standard; representative dataset + objective guidelines; recall is the routing guardrail |
+| **Two failure cases** | Burger: a good image wrongly edited, wasted compute plus degradation risk; wings 6 vs 8: model may invent two wings |
+| **Auto tuning** | Production sampling → human labeling → disagreement triggers diagnoser → Reflect/Synthesize edits config → benchmark before promotion |
+| **Editing loop** | Tailored prompt per image → enhance → multi-dimensional QA; failures return with original input, pass within K tries or coverage miss (pass at K) |
+| **Defining "better"** | Pairwise comparison; criteria aligned with product/design/policy/legal and kept confidential; faithfulness, completeness, naturalness, realism |
+| **Three subtle failures** | Reward hacking (over-conservative ceramic bowl), object/physics implausibility (plate covers sauce), unsure → reject (wonton count unclear) |
+| **Publish gate** | Publish-ready QA + Swiss-cheese redundancy to cut failures escaping to production |
+| **More than one loop** | Diagnoser one level up, absorbing dogfooding, thumbs up/down, merchant/design feedback; replay + benchmark before config promotion |
+| **Launch metrics** | Conversion (add-to-cart → conversion → order); slice by geography/device/dish to locate gains; talk gives no specific lift numbers |
+
+*Module close: without good evals, there is no product improvement you can trust and accumulate — which is why Uber invests in this loop.*
+
+---
+
+*Source: AI Engineer World's Fair 2026, Soumya Gupta & Jai Chopra (Uber), "Building Closed-Loop Evals for a Multimodal Agent at Uber Scale," video https://www.youtube.com/watch?v=31GUkCBD-Uc . Adapted from the ai.engineer source-backed essay and cross-checked against the talk transcript (`_transcript.txt`).*
