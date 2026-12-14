@@ -1,0 +1,840 @@
+---
+title:
+  zh: "AI 系统设计面试：45 分钟七步框架（FDE / AI Engineer）"
+  en: "AI System Design Interview: The Seven-Step Framework in 45 Minutes"
+description:
+  zh: "用「给 8000 名 HVAC 技师设计一个 AI 助手」这道题，讲清一套可复用的答题顺序：澄清用户与错的代价、把 token 与成本写成数字、盘数据权限、画请求路径、定 eval、走失败模式、排上线节奏。含七句可直接说出口的台词、一家超市的练习题与五张手绘流程图。"
+  en: "Using one question — design an AI assistant for 8,000 HVAC technicians — to teach an answering order you can reuse anywhere: clarify users and the cost of a wrong answer, put tokens and cost into numbers, map data access, draw the request path, define evals, walk the failure modes, plan the rollout. Seven lines you can say out loud, a practice question and five hand-drawn diagrams."
+date: "2026-12-14"
+tags: [ai-system-design, interview, fde, rag, evals, learning-notes]
+category: ai
+readingMinutes: 22
+---
+
+<<<zh>>>
+
+> 整理自 Priyanka Vergadia 的 FDE 手册《fde-cookbook》第 01 篇《Design an AI Assistant for 8,000 Field Technicians》。原文以"给 8000 名 HVAC（商用暖通）现场技师设计一个 AI 助手"这道题为载体，讲的是**一套可以套用到任何 AI 系统设计题的答题顺序**。本整理版按主题重新组织，完整保留原文的每一步、每一个数字和每一句"可以直接说出口的话"，章末附一图速览。
+>
+> **原文**：https://github.com/priyankavergadia/fde-cookbook （`02-engineering/recipes/1-knowledge-systems/01-answer-framework`）
+> **适合谁读**：准备 AI 系统设计面试的工程师、要陪客户从 pilot 走到生产的 FDE（forward deployed engineer，前向部署工程师）、以及要做"这道题该怎么答"内部分享的技术负责人。
+
+> **前置知识**：知道 LLM、RAG（检索增强生成）、重排（reranker）、灰度发布这几个词就够了。不需要懂具体框架，原文不考框架。
+
+> **一个提醒**：文中所有数字都是为教学编的示例，原文明确说"每道题都是练习用的合成题，每个数字都是示意"。要学的是**方法**，不是背数。
+
+## 目录
+
+1. [这道题在考什么](#1-这道题在考什么)
+2. [一句话答案与七步全景](#2-一句话答案与七步全景)
+3. [第一步：先问清用户、任务、答错的代价](#3-第一步先问清用户任务答错的代价)
+4. [第二步：把负载、token、成本、延迟写在白板上](#4-第二步把负载token成本延迟写在白板上)
+5. [第三步：盘清数据、归属和可见范围](#5-第三步盘清数据归属和可见范围)
+6. [第四步：画请求路径，每个框都要有理由](#6-第四步画请求路径每个框都要有理由)
+7. [第五步：定 eval，三个数字里有一个是闸门](#7-第五步定-eval三个数字里有一个是闸门)
+8. [第六步：走一遍失败模式，说清每种情况怎么办](#8-第六步走一遍失败模式说清每种情况怎么办)
+9. [第七步：排上线节奏，回滚要能一键](#9-第七步排上线节奏回滚要能一键)
+10. [七句可以直接说出口的话](#10-七句可以直接说出口的话)
+11. [练习题：换一道题再走一遍](#11-练习题换一道题再走一遍)
+12. [六个常见问题](#12-六个常见问题)
+13. [一图速览](#13-一图速览)
+
+
+## 1. 这道题在考什么
+
+### 1.1 一轮 45 到 60 分钟的开放题
+
+题目只有一句话：**为 8000 名维修商用暖通空调（HVAC）设备的现场技师，设计一个 AI 助手。**
+
+这是一轮 45 到 60 分钟的面试，你要围绕一个大语言模型设计一个系统——助手、agent，或者一条 RAG 流水线都算。面试官期望你覆盖到的不只是架构，还有**评估、每请求成本、安全和上线**。
+
+换句话说，架构只是七分之三。很多人挂在这道题上，不是画不出架构，是只画了架构。
+
+### 1.2 它和传统系统设计面试差在哪
+
+传统系统设计面试考的是**规模**：负载均衡、数据库、缓存、队列。AI 系统设计把这些都保留，再加三个传统面试不问的问题：
+
+1. **你怎么知道答案是错的？**（评估）
+2. **每个请求烧掉多少 token、多少钱？**（成本）
+3. **哪些事模型可以不经人批准就自己做？**（安全边界）
+
+这三个问题恰好对应本框架的第 5、2、6 步。答不出来，架构画得再漂亮也只是"能用"，不是"能上线"。
+
+### 1.3 两个岗位的权重不一样
+
+同一道题，两个岗位看的重点不同：
+
+- **FDE（前向部署工程师）**面试更重客户侧：把模糊需求问清楚、用客户的数据和权限规则、从 pilot 走到生产。对应本框架的**第 1、3、7 步**。
+- **AI Engineer** 面试更重技术侧：数字、请求路径、评估。对应**第 2、4、5 步**。
+
+两个岗位都需要七步都讲到，只是时间分配和深挖程度不同。
+
+
+## 2. 一句话答案与七步全景
+
+### 2.1 先给结论
+
+如果只能答一段话，就答这段：
+
+> **45 分钟里按顺序走七步。**澄清用户和任务（5 分钟）；给负载、token、成本、延迟上数字（5）；盘清数据和谁能看（5）；画请求路径（12）；定 eval（7）；走一遍失败模式（5）；排上线节奏（4）。留 2 分钟给面试官的提问。
+
+这段话本身就是评分表。面试官听到"留 2 分钟给提问"，就知道你练过。
+
+### 2.2 七步与时间预算
+
+| # | 步骤 | 要交付的东西 | 分钟 |
+|---|---|---|---:|
+| 1 | 澄清用户、任务、答错的代价 | 两条设计规则 + 明确不做什么 | 5 |
+| 2 | 负载、token、成本、延迟 | 四个写在白板上的数 | 5 |
+| 3 | 数据、归属、可见性 | 每个来源的 owner 与权限、新鲜度 | 5 |
+| 4 | 请求路径 | 一张带过滤、重排、校验的架构图 | 12 |
+| 5 | 评估 | 金标集 + 三个数（含一个闸门） | 7 |
+| 6 | 失败模式 | 五到六种坏法及各自兜底 | 5 |
+| 7 | 上线 | shadow → pilot → 灰度 → 回滚 | 4 |
+| — | 留给面试官提问 | — | 2 |
+
+时间分配不是摆设。第 4 步给了 12 分钟，因为它是唯一需要边画边讲的一步；第 7 步只给 4 分钟，但绝不能省——对 FDE 来说上线计划本身就是工作的大头。
+
+![七步与 45 分钟时间预算](/articles/ai-system-design-interview-7-steps/d1_seven_steps.png)
+
+> 图：七步的顺序与时间预算。第 4 步拿走 12 分钟，第 7 步只有 4 分钟但不可略。
+
+
+## 3. 第一步：先问清用户、任务、答错的代价
+
+### 3.1 三个问题决定大部分设计
+
+动手画任何框之前，先搞清楚三件事：**谁在问、他想完成什么、答错了要付什么代价。** 这三个答案会决定后面大部分设计。
+
+问面试官，不要自己假设。这道题的答案会是这样回来的：
+
+- **谁**：技师，站在坏掉的机组旁边，通常用手机，有时戴着手套，信号常常很差。
+- **什么任务**：非常窄——"这台机器报 E47 故障，是什么意思，我怎么修？"
+- **答错多少钱**：修错就是第二次上门，按 **300 美元**算；如果在燃气管道或带电配电盘上错一步，那就是安全问题。
+
+### 3.2 一个最值钱的提问
+
+上面三个问题里，**"答错要付什么代价"最值钱**，因为它直接产出设计规则。在这道题里，它给出两条，而且是在你画出第一个框之前就有的：
+
+1. **每个答案都必须指向它来自的手册页。**没有出处的答案，在安全场景里等于不可用。
+2. **助手必须被允许说"我不知道"。**不允许弃权的系统，只能靠编来交差。
+
+很多候选人会在这一步丢分，因为他们在这一步就开始设计"更好的检索"，而没先问清"错的代价"。代价决定你要几层防护、能不能自动发布、要不要人工确认。
+
+### 3.3 主动说清不做什么
+
+然后，主动划出范围之外的东西：**订零件、约上门**留给第二版。
+
+说出来是在保护你的时间——45 分钟里没有人能做完所有事。面试官更愿意看到一个被明确砍掉的范围，而不是一个什么都提了一嘴、什么都没讲透的答案。
+
+> **可以直接说出口**："在我开始设计之前，能先确认一下谁用它、答错了会怎样吗？"
+
+
+## 4. 第二步：把负载、token、成本、延迟写在白板上
+
+### 4.1 从人数推到请求量
+
+给白板写上粗算的数字。**数字不必对，但必须写下来**——后面的每个选择都要有个东西可以对照。
+
+> 8000 名技师 × 每天约 6 个问题 = **每天 48,000 个请求**。
+
+工作是早上扎堆的，所以按**峰值每秒约 3 个请求**来算。这个量很小。它告诉你：**这不是一个扩展性问题**，别把时间花在分片和消息队列上。
+
+这一步的价值就在这句判断——很多人会条件反射地开始讲水平扩展，而这个系统的瓶颈根本不在吞吐。
+
+### 4.2 每个请求多少钱
+
+每个请求带着问题 + 约 8 页手册，算**输入 6000 token、输出 400 token**。按示例价格——每百万输入 token 3 美元、每百万输出 token 15 美元——折下来约 **2.4 美分一个请求**，约 **1150 美元一天**，按 22 个工作日算约 **2.5 万美元一个月**。
+
+数字不精确没关系，重要的是你把算术过程说出来了。
+
+### 4.3 把成本翻译成业务价值
+
+现在你有东西可以对比了：**一次被避免的返工值 300 美元。** 所以只要这个助手让 8000 名技师**每天少跑大约 4 次返工**，模型的账单就赚回来了。
+
+说出这句话的价值，在于它证明你能把 LLM 成本和业务价值接上——而不只是报一个"每月 2.5 万美元"然后停在那里。面试官在听的是这个连接，不是那个乘法。
+
+### 4.4 延迟：2 秒出第一批字
+
+一位站在屋顶上的技师**愿意等 2 秒，不愿意等 10 秒**。所以目标是**第一批字 2 秒内出现在屏幕上，其余流式输出**。
+
+这个 2 秒会在第 4 步再被用到——它是"为什么答案要流式"的理由。好的答案里，前面写下的数字后面会回来收利息。
+
+> **可以直接说出口**："我按每个请求 6000 token 输入、400 token 输出估算，如果你的场景差得远，告诉我。"
+
+
+## 5. 第三步：盘清数据、归属和可见范围
+
+### 5.1 这一步最容易被跳过
+
+第三步很容易被跳过，但 FDE 面试偏偏很吃这一步——因为在真实客户那里，**项目就是卡在数据上的**。
+
+要列的其实是四件事：每个数据源、谁拥有它、谁可以看到它、它多久变一次。
+
+### 5.2 三份数据，三个 owner
+
+这道题里有三个来源：
+
+1. **约 40,000 份 PDF 手册和服务通告**，归工程团队所有。
+2. **约 200 万条历史工单**，归服务运营所有。里面有"上次是怎么修好的"这类备注，也**包含客户姓名和地址**。
+3. **零件目录**，放在 ERP 系统里，**每天都会变**。
+
+注意第二份数据的双重性：它是最有价值的经验来源，也是唯一带个人信息的来源。这个矛盾要你自己指出来。
+
+### 5.3 权限必须在检索时生效
+
+先看谁能看什么：
+
+- **内部员工**：所有手册都能看。
+- **经销商合作伙伴的承包商**：只能看他们取得认证的品牌。
+
+关键的一句是：在 RAG 系统里，**这条规则必须在检索时生效，不能写成 prompt 里的一句指令**。写进 prompt 的权限等于没有权限——检索都检索到了，模型只是"被要求别说"。
+
+### 5.4 新鲜度：24 小时与"盖过它替换的那一页"
+
+通告每周到，其中有些写着**"第 4 步不要再做了，不安全"**。所以：
+
+- 新通告必须**24 小时内可被检索到**；
+- 而且排序要**盖过它替换掉的那一页**——否则技师会先看到旧的、被废止的那一版。
+
+这一条比"索引要快"具体得多，也是这一步最能显示你做过真实项目的地方。
+
+对工单，**入库前先把姓名和地址剥掉**。如果时间不够，就直接说：**先只上手册和通告，工单以后再补**——一个能上线的窄版本，胜过一个大而全的 PPT。
+
+> **可以直接说出口**："这些数据源分别归谁管，哪部分谁有权限看？"
+
+
+## 6. 第四步：画请求路径，每个框都要有理由
+
+### 6.1 一个细节，消掉最大的错
+
+现在画架构。因为前三步已经做完，路径上**每一个框都有它存在的理由**——这正是前三步的用处。
+
+这一步给最多时间，**约 12 分钟，边说边画**。
+
+问题进来的时候**带着机组的序列号**，因为技师是从一张工单里打开助手的。这一个细节消掉了最可能发生的那类错误：**用另一个型号的手册去回答**。
+
+这类"题目里自带的细节"，是 AI 系统设计题里最值钱的东西。它通常藏在一句看起来很平常的描述里（"技师从工单打开助手"），用上了就赢了半步。
+
+### 6.2 检索、重排、生成、校验
+
+路径长这样：
+
+1. **检索**跑在手册和通告上，**按这个型号、以及这个人可看的品牌过滤**。
+2. **重排器（reranker）**留下最好的 **8 页**。
+3. **LLM 写编号步骤**，每一步都带上它来自的那一页。
+4. **纯代码校验**在送到手机之前跑一遍：每一步引用的页，是不是真的被检索到过？如果来源页带安全警告，警告是否**逐字**还在答案里？
+5. **校验不过**，技师拿到的是手册页本身，**没有生成的答案**。
+
+第 5 条是整个设计里最容易被忽略、也最该讲的一条：**兜底不是返回一句"抱歉"，而是把原始材料交出去。** 它同时满足了第一步定下的两条规则——有出处、可以弃权。
+
+![请求路径：检索过滤、重排、生成、引用校验](/articles/ai-system-design-interview-7-steps/d2_request_path.png)
+
+> 图：请求路径。序列号在最前面就参与过滤，引用校验是回答前的最后一道纯代码闸门。
+
+### 6.3 三个取舍要边画边说
+
+画的时候把取舍讲出来，这一步的分数一半在这里：
+
+- **为什么要重排器？** 因为把 30 页塞给模型，比塞 8 页**又贵又难读**。
+- **为什么要流式？** 因为第 2 步定的那个 **2 秒**目标。
+- **为什么校验用代码、不再调一次模型？** 因为它**必须每次都给同样的结果**。一个会波动的校验器，不能当闸门用。
+
+> **可以直接说出口**："我在检索时就按机型过滤，所以别的型号的手册根本进不了 prompt。"
+
+
+## 7. 第五步：定 eval，三个数字里有一个是闸门
+
+### 7.1 只来得及做好一步，就做这一步
+
+如果在整场面试里只够把一步做好，就做这一步：**说清上线前和上线后，你凭什么知道这个系统是对的。**
+
+### 7.2 300 条金标是最值钱的资产
+
+从**金标集（golden set）**开始：**300 条真实问题**，取自历史工单，每条都配**正确的修法**和**对应的手册页**，由**资深技师**写出来。
+
+它要花掉几天专家时间，但它是这个项目**最值钱的东西**——比任何模型选型都值钱，因为它是唯一能回答"改完到底变好还是变坏"的东西。
+
+### 7.3 三个数字：90%、85%、100%
+
+每次改 prompt、改索引、换模型，都跑一遍金标集，报三个数：
+
+| 指标 | 目标 | 性质 |
+|---|---|---|
+| 正确的页进了 **top 8** | ≥ **90%** | 调优目标 |
+| 答案与专家修法一致 | ≥ **85%** | 调优目标 |
+| 安全警告从不缺失 | **100%** | **闸门：漏一次就阻止发布** |
+
+前两个是你可以慢慢调的目标；**第三个是闸门（gate）**，一次都不能漏。这个区分要明确说出来——把"目标"和"红线"混在一起的评估体系，等于没有红线。
+
+### 7.4 上线后看什么
+
+上线之后：
+
+- 工单关闭时问一句：**这次问题解决了吗？**
+- 同时盯两个比例：**踩（thumbs-down）**，和**"我不知道"占全部问题的比例**。
+
+"我不知道"率是个特别好的指标：它太低，说明系统在硬答；它突然升高，说明检索或数据出了问题。
+
+### 7.5 绑一个客户本来就在报的数字
+
+最后把评估接到一个**客户本来就在报的业务指标**上，这道题里是**首次修复率（first-time fix rate）**，目标从 **72% 提到 80%**。
+
+（原文明确说：这两个数是为例题编的。）
+
+重点不是这两个数，而是**你点出了一个业务指标，而不只是模型指标**。模型指标让工程师满意，业务指标才能让客户签字。
+
+![评估三线：90% 检索命中、85% 答案一致、100% 安全警告闸门](/articles/ai-system-design-interview-7-steps/d3_eval_lines.png)
+
+> 图：三条评估线。前两条是调优目标，第三条是硬闸门。
+
+> **可以直接说出口**："在改任何一句 prompt 之前，我希望先有 300 条人工评过分的样本。"
+
+
+## 8. 第六步：走一遍失败模式，说清每种情况怎么办
+
+把"会怎么坏"走一遍，并说清每种情况下系统做什么。**五到六种就够了**，不要凑数。
+
+| 失败模式 | 系统怎么应对 |
+|---|---|
+| **没有匹配的手册页** | 明说没找到，并给出资深技师热线。**不猜**——这是把幻觉挡在维修答案之外的办法。 |
+| **用错了型号的手册** | 第 4 步已按序列号过滤。这里要再说一遍，因为这是**客户最怕的那种失败**。 |
+| **没有信号** | 屋顶和地下室覆盖很差。每天早上把**当天计划工单**的手册下到手机；问题先排队，等信号回来再问。 |
+| **模型挂了或很慢** | **纯手册检索仍然可用**，工具变差，但不会消失。 |
+| **危险步骤** | 燃气和带电作业，**逐字显示手册里的警告**，绝不给改写版。 |
+| **坏通告被索引** | 保留索引的历史版本，几分钟内**回滚到昨天**。 |
+
+这张表的写法有个规律：**每一条都对应前面某一步的设计**。第 2 条回到第 4 步，第 5 条回到第 1 步定的规则。面试里把这种"呼应"说出来，比多列两种失败模式有用得多。
+
+> **可以直接说出口**："模型不可用的时候，技师还能拿到检索结果——工具是降级，不是消失。"
+
+
+## 9. 第七步：排上线节奏，回滚要能一键
+
+最后讲系统怎么到达真实用户。对 FDE 来说，**这是工作的一大部分**，别让时间压力把它挤掉。
+
+### 9.1 先 shadow 两周
+
+**Shadow 模式跑两周**：助手照常回答真实问题，但**现场任何人都看不到答案**，由 **20 名资深技师**给这些答案打分。
+
+这一阶段有个附带好处：**你的金标集同时在长大**。这是很少被提到的设计巧思——评估数据和灰度验证是同一件事。
+
+### 9.2 pilot：200 人、一个区域、一个品牌、四周
+
+然后跑 pilot：**一个区域、一个品牌、200 名技师、四周**。
+
+关键是：**闸门要在 pilot 开始之前就定好**——金标集通过，并且首次修复率**不差于**一个没有助手的同类区域。
+
+先说定，事后才不会有"这个结果算不算通过"的争论。
+
+### 9.3 灰度 25/50/100，回滚就是关 flag
+
+按区域用**开关（flag）**逐步放量：**25%、50%、100%**。
+
+放量期间盯五个数：**每天成本、延迟、踩、"我不知道"率、热线电话量**。
+
+**回滚就是把这个开关关掉**，技师立刻退回纯手册检索——这和第 8 章第 4 条是同一个兜底，一个在系统里，一个在运营上。
+
+![上线节奏：shadow 两周 → pilot 200 人四周 → 25/50/100% 灰度 → 关 flag 回滚](/articles/ai-system-design-interview-7-steps/d4_rollout.png)
+
+> 图：上线节奏。闸门在 pilot 之前定，回滚只需要关一个 flag。
+
+> **可以直接说出口**："我会在 pilot 开始前就和客户把通过／不通过的闸门谈定，免得事后扯皮。"
+
+
+## 10. 七句可以直接说出口的话
+
+原文在每一步末尾都留了一句"Say this out loud"。把这七句连起来，就是一份口语版答案：
+
+> "在我开始设计之前，能先确认一下谁用它、答错了会怎样吗？"
+
+> "我按每个请求 6000 token 输入、400 token 输出估算，如果你的场景差得远，告诉我。"
+
+> "这些数据源分别归谁管，哪部分谁有权限看？"
+
+> "我在检索时就按机型过滤，所以别的型号的手册根本进不了 prompt。"
+
+> "在改任何一句 prompt 之前，我希望先有 300 条人工评过分的样本。"
+
+> "模型不可用的时候，技师还能拿到检索结果——工具是降级，不是消失。"
+
+> "我会在 pilot 开始前就和客户把通过／不通过的闸门谈定，免得事后扯皮。"
+
+这七句的共同点是：**每一句都在替面试官省事**。它们在说"我知道你会担心什么，我已经先说了"。
+
+
+## 11. 练习题：换一道题再走一遍
+
+设一个 45 分钟计时器，在纸上按七步走这道题：
+
+> **"为一家连锁超市的 2500 名店长设计一个 AI 助手。他们问的是定价规则、排班政策和供应商召回。"**
+
+守住每一步的时间预算。做完检查两件事：
+
+1. 你**写出每个请求的成本数字**了吗？
+2. 你说清"召回通知**错了或者晚了**会怎样"了吗？
+
+第二问是这道练习的真正考点：它把第 1 步的"答错的代价"和第 8 步的"失败模式"连起来了——召回通知晚一天，货架上就是一批该下架的商品。
+
+
+## 12. 六个常见问题
+
+### 12.1 什么是 AI 系统设计面试
+
+它是一轮 45 到 60 分钟的面试，让你设计一个以大语言模型为核心的系统，比如助手、agent 或 RAG 流水线。面试官期望你既讲架构，也讲评估、每请求成本、安全和上线。
+
+### 12.2 它和传统系统设计面试的区别
+
+传统系统设计面试聚焦规模：负载均衡、数据库、缓存、队列。AI 系统设计面试把这些都保留，再加传统面试不会问的问题——你怎么知道答案是对的？每个请求在 token 上花多少钱？哪些事模型可以不经人批准就做？
+
+### 12.3 FDE 面试会问什么
+
+FDE 面试用的是同一类题目，但更看重客户侧：澄清一个模糊的需求、跟客户的数据和权限规则打交道、把 pilot 推到生产。在本框架里，这就是第 1、3、7 步。
+
+### 12.4 AI Engineer 面试会侧重什么
+
+AI Engineer 面试更依赖第 2、4、5 步：数字、请求路径、评估。不管是哪个岗位，七步都要讲到。
+
+### 12.5 45 分钟该怎么切
+
+澄清 5 分钟，数字 5，数据 5，请求路径 12，评估 7，失败模式 5，上线 4，最后留 2 分钟给面试官提问。
+
+### 12.6 需要记住准确的 token 价格吗
+
+不需要。给一个粗略的假设，把算术过程说出来，然后说明你会去核对当前的价目表。面试官看的是方法。
+
+
+## 13. 一图速览
+
+| 步骤 | 一句话要点 | 最容易丢分的地方 |
+|---|---|---|
+| 1 澄清 | 先问谁用、做什么、答错多少钱 | 直接开画架构，没问代价 |
+| 2 数字 | 48000 请求/天、3 请求/秒、2.4 美分/次 | 忘了把成本接到业务价值 |
+| 3 数据 | 三个来源、owner、权限在检索时生效 | 把权限写成 prompt 里的一句话 |
+| 4 路径 | 序列号进检索、重排留 8 页、代码校验引用 | 校验用模型、兜底只说抱歉 |
+| 5 评估 | 300 条金标；90% / 85% / 100% 闸门 | 把闸门当目标，允许偶尔漏 |
+| 6 失败 | 六种坏法，每种都有兜底 | 兜底等于"报错" |
+| 7 上线 | shadow 两周 → pilot 200 人四周 → 25/50/100 | 闸门事后才定，回滚没有开关 |
+
+![一图速览：面试官真正在听的四件事](/articles/ai-system-design-interview-7-steps/d5_four_questions.png)
+
+> 图：一页速览。四个问题对应四步，底部那条是它们共同的地基——前三个步骤先让这套设计成立。
+
+一句话收口：**这道题考的不是你能画多复杂的架构，而是你能不能在 45 分钟里，把"它凭什么是对的、每次花多少钱、坏了怎么办、怎么安全地放到现场"这四件事讲清楚。**
+
+---
+
+*来源：Priyanka Vergadia，《fde-cookbook》Recipe 01《Design an AI Assistant for 8,000 Field Technicians》（engineering / knowledge systems）。文中数字为原作者的示意数据。本整理版为中文重排与图解，未改动原意。*
+
+<<<en>>>
+
+> Adapted from Priyanka Vergadia's FDE cookbook, Recipe 01: *Design an AI Assistant for 8,000 Field Technicians*. The original uses one interview question — design an assistant for 8,000 HVAC field technicians — as a vehicle for **an answering order you can reuse on any AI system design question**. This edition reorganizes the material by theme, keeps every step, every number and every "say this out loud" line, and closes with a one-page summary.
+>
+> **Original**: https://github.com/priyankavergadia/fde-cookbook (`02-engineering/recipes/1-knowledge-systems/01-answer-framework`)
+> **Who it is for**: engineers preparing for AI system design rounds, forward deployed engineers who take a customer from pilot to production, and tech leads who need to teach "how to answer this question" internally.
+
+> **Prerequisites**: you should know what an LLM, RAG (retrieval-augmented generation), a reranker and a staged rollout are. No framework knowledge is needed — the original does not test frameworks.
+
+> **A caveat**: every number here is illustrative, written for teaching. The original says plainly that the question is a practice composite and every number is illustrative. Learn the method, not the figures.
+
+## Table of Contents
+
+1. [What this question is really testing](#1-what-this-question-is-really-testing)
+2. [The answer in one paragraph, and the seven steps](#2-the-answer-in-one-paragraph-and-the-seven-steps)
+3. [Step 1: Clarify the user, the task, the cost of a wrong answer](#3-step-1-clarify-the-user-the-task-the-cost-of-a-wrong-answer)
+4. [Step 2: Put load, tokens, cost and latency on the board](#4-step-2-put-load-tokens-cost-and-latency-on-the-board)
+5. [Step 3: Map the data, its owners and who may see it](#5-step-3-map-the-data-its-owners-and-who-may-see-it)
+6. [Step 4: Draw the request path, every box earns its place](#6-step-4-draw-the-request-path-every-box-earns-its-place)
+7. [Step 5: Define the evals, one of the three numbers is a gate](#7-step-5-define-the-evals-one-of-the-three-numbers-is-a-gate)
+8. [Step 6: Walk the failure modes and say what happens](#8-step-6-walk-the-failure-modes-and-say-what-happens)
+9. [Step 7: Plan the rollout, rollback must be one switch](#9-step-7-plan-the-rollout-rollback-must-be-one-switch)
+10. [Seven sentences you can say out loud](#10-seven-sentences-you-can-say-out-loud)
+11. [Practice: run the seven steps on another question](#11-practice-run-the-seven-steps-on-another-question)
+12. [Six common questions](#12-six-common-questions)
+13. [At a glance](#13-at-a-glance)
+
+
+## 1. What this question is really testing
+
+### 1.1 One open question, 45 to 60 minutes
+
+The question is a single sentence: **design an AI assistant for 8,000 field technicians who repair commercial heating and cooling (HVAC) units.**
+
+It is a 45 to 60 minute interview round in which you design a system built around a large language model — an assistant, an agent, or a retrieval-augmented generation pipeline all count. What the interviewer expects you to cover is not only the architecture, but also **evaluation, cost per request, safety and rollout**.
+
+Put differently, architecture is only three sevenths of the answer. Most people do not fail this question because they cannot draw a diagram. They fail because they drew only the diagram.
+
+### 1.2 How it differs from a classic system design interview
+
+A classic system design interview is about **scale**: load balancers, databases, caches, queues. An AI system design interview keeps all of that and adds three questions a classic round never asks:
+
+1. **How do you know an answer is wrong?** (evaluation)
+2. **How many tokens, and how much money, does each request burn?** (cost)
+3. **What may the model do without a human approving it?** (safety boundary)
+
+Those three map to steps 5, 2 and 6 of this framework. Without them, even a beautiful architecture is merely "it works", not "it ships".
+
+### 1.3 The two roles weigh steps differently
+
+The same question is read differently by two roles:
+
+- **FDE (forward deployed engineer)** interviews lean on the customer side: clarifying a vague ask, working with the customer's data and access rules, getting from pilot to production. That is **steps 1, 3 and 7**.
+- **AI engineer** interviews lean on the technical side: the numbers, the request path, the evals. That is **steps 2, 4 and 5**.
+
+Both roles need all seven steps. What changes is where you spend time and how deep you go.
+
+
+## 2. The answer in one paragraph, and the seven steps
+
+### 2.1 Lead with the conclusion
+
+If you only get one paragraph, give this one:
+
+> **Work through seven steps in order, in 45 minutes.** Clarify the user and the task (5 minutes). Put numbers on load, tokens, cost and latency (5). Map the data and who may see it (5). Draw the request path (12). Define the evals (7). Walk the failure modes (5). Plan the rollout (4). Keep 2 minutes for the interviewer's questions.
+
+That paragraph is itself the rubric. When the interviewer hears "keep 2 minutes for questions", they know you have rehearsed.
+
+### 2.2 The seven steps and the time budget
+
+| # | Step | What you deliver | Minutes |
+|---|---|---|---:|
+| 1 | Clarify the user, the task, the cost of a wrong answer | Two design rules plus an explicit out-of-scope | 5 |
+| 2 | Load, tokens, cost, latency | Four numbers written on the board | 5 |
+| 3 | Data, ownership, visibility | Owner, access rule and freshness per source | 5 |
+| 4 | Request path | One diagram with filtering, reranking and a check | 12 |
+| 5 | Evals | A golden set plus three numbers, one of them a gate | 7 |
+| 6 | Failure modes | Five or six ways it breaks, and the fallback for each | 5 |
+| 7 | Rollout | Shadow, pilot, ramp, rollback | 4 |
+| — | Left for the interviewer's questions | — | 2 |
+
+The split is not decoration. Step 4 gets 12 minutes because it is the only step where you draw while you talk. Step 7 gets only 4 minutes but must never be dropped — for an FDE, the rollout plan *is* the job.
+
+![The seven steps and the 45-minute time budget](/articles/ai-system-design-interview-7-steps/d1_seven_steps_en.png)
+
+> Figure: The order of the seven steps and their time budget. Step 4 takes 12 minutes; step 7 gets only 4 but cannot be skipped.
+
+
+## 3. Step 1: Clarify the user, the task, the cost of a wrong answer
+
+### 3.1 Three answers decide most of the design
+
+Before you draw anything, find out three things: **who is asking, what they are trying to get done, and what a wrong answer costs.** Those three answers decide most of the design that follows.
+
+Ask the interviewer instead of assuming. In this question the answers come back like this:
+
+- **Who**: a technician standing next to a broken unit, usually on a phone, sometimes wearing gloves, often with poor signal.
+- **What task**: narrow — "this unit shows fault E47, what does it mean and how do I fix it?"
+- **Cost of a wrong answer**: a wrong fix means a second truck visit, priced here at **\$300**; a wrong step on a gas line or a live electrical panel is a safety problem.
+
+### 3.2 The most valuable clarifying question
+
+Of the three, **"what does a wrong answer cost"** is the most valuable, because it produces design rules directly. Here it produces two, before you have drawn a single box:
+
+1. **Every answer has to point to the manual page it came from.** An answer without a source is unusable in a safety context.
+2. **The assistant has to be allowed to say "I don't know".** A system that cannot abstain can only cover its gaps by inventing.
+
+Many candidates lose points here because they start designing "better retrieval" before asking what a mistake costs. The cost is what decides how many layers of protection you need, whether you may auto-publish, and whether a human must confirm.
+
+### 3.3 Say what is out of scope
+
+Then say what is out of scope: **ordering parts and booking visits can wait for a second version.**
+
+Saying so out loud protects your time — nobody finishes everything in 45 minutes. An interviewer would rather see a clearly cut scope than an answer that mentions everything and lands nothing.
+
+> **Say this out loud**: "Before I design anything, can I check who uses this and what happens when it gets an answer wrong?"
+
+
+## 4. Step 2: Put load, tokens, cost and latency on the board
+
+### 4.1 From headcount to request rate
+
+Put rough numbers on the board. **They do not have to be right. They have to be written down**, so that later choices have something to be measured against.
+
+> 8,000 technicians asking about 6 questions a day is **48,000 requests a day**.
+
+The work bunches up in the morning, so assume a peak of around **3 requests per second**. That is small. It tells you **this is not a scaling problem**, so you should not spend your time on sharding and queues.
+
+That judgment is the whole value of this step — many candidates reflexively start talking about horizontal scaling when throughput was never the bottleneck.
+
+### 4.2 What one request costs
+
+Each request carries the question plus about eight manual pages. Call it **6,000 tokens in and 400 out**. At example prices of \$3 per million input tokens and \$15 per million output tokens, that comes to about **2.4 cents a request**, roughly **\$1,150 a day**, or about **\$25,000 a month** over 22 working days.
+
+The numbers do not need to be exact. What matters is that you say the arithmetic out loud.
+
+### 4.3 Turn the cost into business value
+
+Now you have something to compare against: **one avoided repeat visit is worth \$300.** So the assistant covers its model bill if it prevents about **four repeat visits a day** across 8,000 technicians.
+
+The value of that sentence is that it connects LLM cost to business value — instead of stopping at "twenty-five thousand dollars a month". That connection is what the interviewer is listening for, not the multiplication.
+
+### 4.4 Latency: first words in under 2 seconds
+
+A technician on a roof **will wait two seconds and will not wait ten.** So aim for the **first words on screen in under 2 seconds, and stream the rest**.
+
+That 2-second target comes back in step 4, where it is the reason the answer streams. In a good answer, numbers written early earn interest later.
+
+> **Say this out loud**: "I'll assume 6,000 tokens in and 400 out per request. Tell me if that's far off for your case."
+
+
+## 5. Step 3: Map the data, its owners and who may see it
+
+### 5.1 The step everyone skips
+
+This step is easy to skip, and FDE interviews lean on it, because at a real customer **the data is where projects get stuck**.
+
+What you actually list is four things per source: the source, who owns it, who may see it, and how often it changes.
+
+### 5.2 Three sources, three owners
+
+There are three sources here:
+
+1. **About 40,000 PDF manuals and service bulletins**, owned by engineering.
+2. **About 2 million past work orders**, owned by service operations. They hold notes on what fixed the problem last time, and they also **hold customer names and addresses**.
+3. **The parts catalogue**, which lives in the ERP system and **changes daily**.
+
+Notice the double nature of the second source: it is the most valuable experience you have, and the only source carrying personal data. Pointing out that tension is your job, not the interviewer's.
+
+### 5.3 Access has to be enforced at search time
+
+Who may see what:
+
+- **Employees** can see every manual.
+- **Contractors from dealer partners** may only see the brands they are certified for.
+
+The key sentence: in a RAG system **that rule has to be applied when you search. It cannot be an instruction in the prompt.** Access written into a prompt is not access at all — the page has already been retrieved, and the model is merely asked not to mention it.
+
+### 5.4 Freshness: 24 hours, and outranking the page it replaces
+
+Bulletins arrive weekly, and some of them say **"stop doing step 4, it's unsafe"**. So:
+
+- A new bulletin has to be **searchable within 24 hours**;
+- and it has to **rank above the page it replaces** — otherwise the technician sees the old, withdrawn version first.
+
+This is far more specific than "keep the index fresh", and it is the clearest signal that you have worked on a real project.
+
+For work orders, **strip names and addresses before anything is indexed**. If you are short on time, say it plainly: **launch on manuals and bulletins alone and add work orders later.** A narrow version that ships beats a comprehensive deck.
+
+> **Say this out loud**: "Who owns each of these sources, and who's allowed to see which parts?"
+
+
+## 6. Step 4: Draw the request path, every box earns its place
+
+### 6.1 One detail removes the most likely error
+
+Now draw the architecture. Because steps 1 to 3 are done, **every box on the path has a reason to be there** — that is what those steps were for.
+
+Give this step the most time, **about 12 minutes, and talk while you draw**.
+
+The question arrives **with the unit's serial number attached**, because the technician opened the assistant from a work order. That one detail removes the most likely error: **answering from the manual for a different model**.
+
+These details buried in the prompt are the most valuable thing in an AI system design question. They usually hide in an ordinary-looking sentence ("the technician opens the assistant from a work order"), and using one moves you half a step ahead.
+
+### 6.2 Retrieve, rerank, generate, check
+
+The path looks like this:
+
+1. **Search** runs over manuals and bulletins, **filtered to this model and to the brands this person may see**.
+2. A **reranker** keeps the best **eight pages**.
+3. The **LLM writes numbered steps**, and each step carries the page it came from.
+4. A **plain code check** runs before anything reaches the phone: does every step cite a page that was actually retrieved? If the source page has a safety warning, is it still in the answer **word for word**?
+5. **If the check fails**, the technician gets the manual pages themselves, **with no generated answer**.
+
+Rule 5 is the most overlooked and most worth saying: **the fallback is not an apology, it is handing over the source material.** It also satisfies both rules from step 1 — every answer has a source, and the system is allowed to abstain.
+
+![Request path: filtered retrieval, reranking, generation, citation check](/articles/ai-system-design-interview-7-steps/d2_request_path_en.png)
+
+> Figure: The request path. The serial number filters at the very start; the citation check is the last all-code gate before an answer ships.
+
+### 6.3 Name the trade-offs as you draw
+
+Half the credit in this step comes from saying the trade-offs out loud:
+
+- **Why a reranker?** Because sending 30 pages to the model is **more expensive and reads worse** than sending 8.
+- **Why stream?** Because of the **2-second** target from step 2.
+- **Why check in code instead of a second model call?** Because it **has to give the same result every time**. A check that varies cannot be a gate.
+
+> **Say this out loud**: "I'm filtering by model at search time, so a page from the wrong manual can't reach the prompt at all."
+
+
+## 7. Step 5: Define the evals, one of the three numbers is a gate
+
+### 7.1 If you can only do one step well
+
+If you only have time to do one step well in an AI system design interview, make it this one: **say how you would know the system is right, before launch and after.**
+
+### 7.2 300 graded examples is the most valuable asset
+
+Start with a **golden set**: **300 real questions** taken from past work orders, each with the **correct fix** and the **manual page**, written up by **senior technicians**.
+
+It costs a few days of expert time, and it is **the most valuable thing the project owns** — more valuable than any model choice, because it is the only thing that can answer "did this change make it better or worse".
+
+### 7.3 Three numbers: 90%, 85%, 100%
+
+Run it on every change to the prompt, the index or the model, and report three numbers:
+
+| Metric | Target | Nature |
+|---|---|---|
+| The right page is in the **top eight** | ≥ **90%** | A target to tune |
+| The answer matches the expert fix | ≥ **85%** | A target to tune |
+| The safety warning is never missing | **100%** | **A gate: one miss blocks the release** |
+
+The first two are targets you tune. **The third is a gate**, and a single miss blocks the release. Say that distinction explicitly — an eval suite that mixes targets and red lines has no red line.
+
+### 7.4 What you watch after launch
+
+After launch:
+
+- When the job closes, ask one question: **did this fix it?**
+- Track two ratios: **thumbs-down**, and the share of questions that got **"I don't know"**.
+
+The "I don't know" rate is a particularly good signal: too low and the system is answering anyway; a sudden rise means retrieval or data has broken.
+
+### 7.5 Tie it to a number the customer already reports
+
+Finally, tie the evals to a **business metric the customer already reports**. Here it is **first-time fix rate**, with a goal of moving it from **72% to 80%**.
+
+(The original states plainly that both figures are invented for the example.)
+
+The point is not those two numbers. The point is that **you named a business metric, not only model metrics.** Model metrics satisfy engineers; business metrics get the customer to sign.
+
+![Three eval lines: 90% retrieval, 85% match, 100% safety gate](/articles/ai-system-design-interview-7-steps/d3_eval_lines_en.png)
+
+> Figure: Three eval lines. The first two are targets to tune; the third is a hard gate.
+
+> **Say this out loud**: "I'd want 300 graded examples before I change a single prompt."
+
+
+## 8. Step 6: Walk the failure modes and say what happens
+
+Walk through what breaks, and say what the system does in each case. **Five or six is plenty** — do not pad the list.
+
+| Failure mode | What the system does |
+|---|---|
+| **No matching page** | Says it found nothing and offers the senior-technician hotline. **It does not guess** — that is how hallucinations stay out of a repair answer. |
+| **Wrong model's manual** | Handled in step 4 by filtering on the serial number. Say it again here, because it is **the failure the customer fears most**. |
+| **No signal** | Rooftops and basements have bad coverage. Download the manuals for **today's scheduled jobs** to the phone each morning, and queue the question until signal returns. |
+| **Model is down or slow** | **Plain search over the manuals still works**, so the tool gets worse without disappearing. |
+| **Dangerous step** | For gas and live electrical work, show the manual's warning **word for word**, never a rewritten version. |
+| **A bad bulletin gets indexed** | Keep versions of the index so you can **roll back to yesterday's** in minutes. |
+
+There is a pattern in this table: **every row points back to an earlier step.** Row 2 returns to step 4; row 5 returns to the rule set in step 1. Saying those echoes out loud earns more than adding two more failure modes.
+
+> **Say this out loud**: "When the model is unavailable the technician still gets search results, so the tool degrades and doesn't vanish."
+
+
+## 9. Step 7: Plan the rollout, rollback must be one switch
+
+Finish with how the system reaches real users. For a forward deployed engineer **this is a large part of the job**, so do not let the clock squeeze it out.
+
+### 9.1 Two weeks in shadow mode
+
+Run **shadow mode for two weeks**: the assistant answers real questions, **nobody in the field sees the answers**, and **20 senior technicians** grade them.
+
+There is a side benefit worth naming: **your golden set grows at the same time.** Eval data and pilot validation are the same activity — a design trick that rarely gets mentioned.
+
+### 9.2 Pilot: 200 technicians, one region, one brand, four weeks
+
+Then run a pilot with **200 technicians, in one region, on one brand, for four weeks**.
+
+The key: **pick the gate before the pilot starts** — the golden set passes, and first-time fix rate is **no worse than** in a similar region without the assistant.
+
+Agreeing first is what prevents an argument later about whether the result counted as a pass.
+
+### 9.3 Ramp 25/50/100, rollback is turning a flag off
+
+Ramp behind a **flag per region**: **25%, 50%, 100%**.
+
+Watch five numbers while ramping: **cost per day, latency, thumbs-down, the "I don't know" rate, and calls to the hotline**.
+
+**Rolling back means turning the flag off**, which leaves technicians with plain manual search — the same fallback as row 4 of chapter 8, one in the system and one in operations.
+
+![Rollout: two weeks shadow, four-week pilot with 200 technicians, 25/50/100% ramp, rollback by flag](/articles/ai-system-design-interview-7-steps/d4_rollout_en.png)
+
+> Figure: The rollout. The gate is agreed before the pilot; rollback is one flag.
+
+> **Say this out loud**: "I'd agree the pass or fail gate with the customer before the pilot starts, so nobody argues about it afterwards."
+
+
+## 10. Seven sentences you can say out loud
+
+The original ends every step with a "say this out loud" line. Read the seven in sequence and you have a spoken version of the whole answer:
+
+> "Before I design anything, can I check who uses this and what happens when it gets an answer wrong?"
+
+> "I'll assume 6,000 tokens in and 400 out per request. Tell me if that's far off for your case."
+
+> "Who owns each of these sources, and who's allowed to see which parts?"
+
+> "I'm filtering by model at search time, so a page from the wrong manual can't reach the prompt at all."
+
+> "I'd want 300 graded examples before I change a single prompt."
+
+> "When the model is unavailable the technician still gets search results, so the tool degrades and doesn't vanish."
+
+> "I'd agree the pass or fail gate with the customer before the pilot starts, so nobody argues about it afterwards."
+
+What those seven have in common: **each one saves the interviewer work.** They say "I know what you are about to worry about, and I raised it first."
+
+
+## 11. Practice: run the seven steps on another question
+
+Set a 45-minute timer and sketch the seven steps on paper for this question:
+
+> **"Design an AI assistant for the 2,500 store managers of a grocery chain. They ask about pricing rules, staffing policy and supplier recalls."**
+
+Keep to the time budget for each step. Then check two things:
+
+1. Did you **write a number for cost per request**?
+2. Did you say what happens when a recall notice is **wrong or late**?
+
+The second check is the real test of this exercise: it links the cost of a wrong answer (step 1) to the failure modes (step 6) — a recall notice that arrives a day late leaves a shelf full of product that should already be off it.
+
+
+## 12. Six common questions
+
+### 12.1 What is an AI system design interview
+
+It is a 45 to 60 minute round where you design a system built around a large language model — an assistant, an agent or a retrieval-augmented generation pipeline. You are expected to cover the architecture and also evaluation, cost per request, safety and rollout.
+
+### 12.2 How is it different from a classic system design interview
+
+A classic system design interview focuses on scale: load balancers, databases, caches and queues. An AI system design interview keeps those and adds questions a classic round does not ask. How do you know the answers are right? What does each request cost in tokens? What may the model do without a person approving it?
+
+### 12.3 What do FDE interviews ask
+
+FDE interviews use the same kind of question and put more weight on the customer side: clarifying a vague ask, working with the customer's data and access rules, and getting from a pilot to production. In this framework those are steps 1, 3 and 7.
+
+### 12.4 What do AI engineer interviews focus on
+
+AI engineering interviews lean on steps 2, 4 and 5: the numbers, the request path and the evals. You need all seven steps for either role.
+
+### 12.5 How should I split the 45 minutes
+
+Clarify 5, numbers 5, data 5, request path 12, evals 7, failure modes 5, rollout 4, and 2 minutes for the interviewer's questions.
+
+### 12.6 Do I need to know exact token prices
+
+No. State a round assumption, do the arithmetic out loud, and say you would check the current price list. The interviewer is looking at the method.
+
+
+## 13. At a glance
+
+| Step | In one line | Where people lose points |
+|---|---|---|
+| 1 Clarify | Ask who, what, and what a wrong answer costs | Drawing before asking the cost |
+| 2 Numbers | 48,000 requests a day, 3 per second, 2.4 cents each | Forgetting to tie cost to business value |
+| 3 Data | Three sources, owner, access enforced at search | Writing access as a prompt instruction |
+| 4 Path | Serial number filters, eight pages reranked, code checks citations | Checking with a model, apologising as fallback |
+| 5 Evals | 300 golden examples; 90% / 85% / 100% gate | Treating the gate as a target |
+| 6 Failure | Six ways it breaks, each with a fallback | Fallback equals an error message |
+| 7 Rollout | Two weeks shadow, 200-technician pilot, 25/50/100 percent | Agreeing the gate afterwards, no flag to turn off |
+
+![At a glance: the four questions the interviewer is listening for](/articles/ai-system-design-interview-7-steps/d5_four_questions_en.png)
+
+> Figure: The one-page view. Four questions map to four steps; the bottom line is the ground they all stand on — the first three steps make the design hold.
+
+One line to close: **this question is not testing how complicated an architecture you can draw. It is testing whether, in 45 minutes, you can explain four things — why it is right, what each request costs, what happens when it breaks, and how it reaches the field safely.**
+
+---
+
+*Source: Priyanka Vergadia, fde-cookbook, Recipe 01: Design an AI Assistant for 8,000 Field Technicians (engineering / knowledge systems). All figures in the original are illustrative. This edition is a Chinese-first reorganization with redrawn diagrams; the meaning is unchanged.*
