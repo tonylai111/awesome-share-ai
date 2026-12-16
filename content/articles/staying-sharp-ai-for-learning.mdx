@@ -1,0 +1,1044 @@
+---
+title:
+  zh: "用 AI 学习如何保持敏锐：斯坦福 CS193T 第 8 讲学习笔记"
+  en: "Staying Sharp: How to Use AI for Learning — Stanford CS193T Lecture 8 Notes"
+description:
+  zh: "好的 AI 使用应该让你更费劲，而不是更省力。用健身教练的比喻讲清这条反直觉准则，再用 Bloom 分类法、迁移、有效挣扎、预期失败四种学习科学概念落地，最后给出让 AI 逼你的提示词、AI 依赖日志、不可委托区与营养标签式披露。配五张手绘流程图。"
+  en: "Good AI use should make you work harder, not less. From that counterintuitive rule, this lecture builds a case with the personal-trainer metaphor, then lands it in four learning-science concepts — Bloom's taxonomy, transfer, productive struggle, and expectation failure — and closes with prompts that make AI push you, a dependency log, no-delegation zones, and nutrition-label disclosure. Five hand-drawn diagrams."
+date: "2026-12-17"
+tags: [learning-science, ai-for-learning, stanford, bloom-taxonomy, study-notes]
+category: ai
+readingMinutes: 24
+---
+
+<<<zh>>>
+
+> 整理自斯坦福 CS193T《Thinking with AI》第 8 讲，讲者 Cynthia Bailey（斯坦福计算机系高级讲师），录制于 2026 年 11 月 17 日。原字幕为中英逐段对照 + 时间戳，但**中文翻译只到 3:44，其后为纯英文**，本整理版补全全篇中文、去除时间戳、合并口语重复，按 14 个主题重新组织，完整保留全部概念、数字、案例与原话。原视频：https://youtube.com/watch?v=RMt6D0oxBDg
+
+## 目录
+
+1. [模块总览：用 AI 学习，目的不是省力](#1-模块总览用-ai-学习目的不是省力)
+2. [AI 在学习中的角色光谱：从「替你做」到「陪你练」](#2-ai-在学习中的角色光谱从替你做到陪你练)
+3. [一条反直觉准则：好的 AI 使用让你更费劲](#3-一条反直觉准则好的-ai-使用让你更费劲)
+4. [Herb Simon：学习发生在学生脑子里，不在作业里](#4-herb-simon学习发生在学生脑子里不在作业里)
+5. [Bloom 分类法：看懂答案只是「理解」，不是「应用」](#5-bloom-分类法看懂答案只是理解不是应用)
+6. [练习题陷阱：AI 帮你出题，反而砍掉了高阶思考](#6-练习题陷阱ai-帮你出题反而砍掉了高阶思考)
+7. [弥合鸿沟：老师和学生各该做什么](#7-弥合鸿沟老师和学生各该做什么)
+8. [迁移：专家能把同一个技能认出来](#8-迁移专家能把同一个技能认出来)
+9. [有效挣扎与预期失败：让大脑真正改变的两种时刻](#9-有效挣扎与预期失败让大脑真正改变的两种时刻)
+10. [让 AI 逼你：五类「自我施压」提示词](#10-让-ai-逼你五类自我施压提示词)
+11. [不可委托区：先定义目标，再决定外包什么](#11-不可委托区先定义目标再决定外包什么)
+12. [AI 依赖日志：负责任的用法是移动靶](#12-ai-依赖日志负责任的用法是移动靶)
+13. [披露：像营养标签一样说清你怎么用了 AI](#13-披露像营养标签一样说清你怎么用了-ai)
+14. [一图速览](#14-一图速览)
+
+
+## 1. 模块总览：用 AI 学习，目的不是省力
+
+这一讲的骨架是一条主线：**AI 可以帮你学习，也可以悄悄替掉学习，分岔点在于你的用法让你更省力还是更费力。**
+
+Bailey 把这条主线拆成四段：先看 AI 在学习中能扮演哪些角色，再快速过一遍学习科学里最相关的几个概念，然后谈怎么保留自己的声音，最后落到披露与透明。
+
+全讲最反直觉的一句话，出现在第 5 分半：
+
+> 为了把学习最大化，你对 AI 的使用应该让你在同一件事上花**更多**时间、更努力、更挣扎，而不是更少。
+
+这句话是整讲的判定标准。后面所有角色、概念、提示词，最终都要回到这个标准上检验：**用了 AI 之后，我是不是反而更用力地在学？**
+
+值得先记住的三个锚点：
+
+- **责任在学生**：老师只能影响学生的行为，真正改变神经元的是学生自己的所做所想。
+- **认知有层次**：「看懂答案」和「自己做出来」是两个完全不同的层级，AI 最容易把你留在浅的那一层。
+- **沉默不健康**：关于 AI 使用的集体沉默，对任何社群都没有好处；披露需要社群规范，而不是靠个人单打独斗。
+
+这一讲不谈「该不该用 AI」这种笼统问题，而是把每一次具体使用放到显微镜下：它处在认知的哪一层？它是替你做了，还是逼你做了？它是在建立技能，还是在让技能萎缩？
+
+
+## 2. AI 在学习中的角色光谱：从「替你做」到「陪你练」
+
+最容易想到的用法，是把作业题目粘进去，说一句「请帮我完成」。Bailey 直接把这种角色定性为**抹掉学习（erasing learning）**。
+
+但她强调，这不是唯一角色，甚至不是她愿意讨论的角色——在头脑风暴的清单里，她根本没列那些明显严重规避学习的用法，只列了**出于善意、有助于学习**的角色。
+
+### 2.1 九种「助学习」角色
+
+她给出的善意角色清单，大致覆盖了一条从「帮你检查」到「帮你理解」的光谱：
+
+| 角色 | 做什么 |
+|---|---|
+| **检查者 / grader** | 不是正式评分，而是提交前帮你检查，把需要处理的地方标出来 |
+| **反馈生成器** | 对你的草稿给出反馈意见 |
+| **文字编辑 copy editor** | 润色语言、改错别字 |
+| **练习题生成器** | 生成练习题供你自测 |
+| **头脑风暴伙伴** | 你动笔之前帮你选一个自己感兴趣的方向 |
+| **辩论陪练 debate spar** | 和你辩论，逼你把观点说清楚 |
+| **搜索引擎 / 文献助手** | 确定主题后帮你找资料来源，搞清一个领域的文献版图 |
+| **概念讲解员** | 老师课上讲的东西没听懂，让它再讲一遍 |
+| **无障碍辅助** | 为需要替代格式材料或有其他需求的学生提供个性化支持 |
+
+其中「搞清文献版图」被特别点出：对一个刚踏入学科的新人来说，最大的学习曲线之一就是理解这个领域现有文献的整体格局，AI 在这件事上帮得上忙。而「概念讲解员」是斯坦福学生调查里最常见的用法。
+
+![图 1　AI 在学习中的角色光谱：从抹掉学习到陪你练](/articles/staying-sharp-ai-for-learning/d1_roles_spectrum.png)
+
+*图 1　AI 在学习中的角色光谱：从抹掉学习到陪你练*
+
+### 2.2 光谱的两端不是「用 / 不用」
+
+Bailey 让听众想两件事：这些角色里，哪些对你的学习真正有益、你用得多不多；以及**「我漏掉了哪三个？」**——她开玩笑说自己的清单已经完全穷尽了，其实是想说明：角色可以根据需要继续扩展。
+
+后面第 12 章她会回到这张清单，加上「AI 生成初稿供人修改」「AI 从大纲直接生成文章 / 幻灯片」这些角色，让听众重新给它们打分，并且**要求新手和专家给出不同的分数**。判断一个角色好不好，不能脱离使用者是谁。
+
+角色清单的本质不是「白名单」，而是一个光谱：同一件事，对不同的人、在不同的阶段，位置会移动。
+
+
+## 3. 一条反直觉准则：好的 AI 使用让你更费劲
+
+讲座开场不久，Bailey 抛出一条「故意挑衅」的准则：
+
+> 为了让你的学习最大化，你对 AI 的使用，应该让你在同一任务上花**更多**时间、更努力、挣扎得**更多**，而不是更少。
+
+这与多数人用 AI 的直觉正好相反。通常 AI 是在截止日期逼近、任务太耗时、不想再挣扎的时候被请出来「摆平一切」的——它的作用是让事情变顺、让你少费力。而她主张把这件事倒过来。
+
+### 3.1 健身比喻：好私教逼你多做一次
+
+她反复用健身做类比，而且这个类比贯穿整场讲座：
+
+- 你不会靠**对自己更宽松**来变得身体健康。
+- 一个好的私人教练，是那个激励你更频繁锻炼的人。报名有固定时间的课程，会产生一种「义务感」，让你一周花在锻炼上的分钟数比不报名时更多。
+- 好教练还会**逼你比独自训练时更努力**——多挤出那最后一个 reps，而一个人练时太容易说「我到极限了，这个重量做不动了」。
+
+把这套逻辑翻译到学习上：如果 AI 让你更快、更轻松、更不必挣扎，那它在扮演的角色更接近「帮你偷懒」，而不是「好教练」。
+
+### 3.2 费劲不等于浪费时间
+
+需要注意，她并不是说「只要耗时间就好」，也不是把痛苦本身当目的。健身里也有更有效率和更浪费时间的练法；她明确说自己不是说「锻炼时长是唯一重要的东西」。
+
+她强调的是**下界**：你无法把锻炼时间压到接近零还能保持体能，学习也一样，必然需要一定量的时间投入，而且会伴随不适——她戏称这是「第二类乐趣（type two fun）」。
+
+所以正确的读法是：**费劲是必要条件，不是充分条件**。你要做的不是刻意磨时间，而是不要让 AI 把那些「看起来没产出、其实大脑正在改变」的时间砍掉。这一点会在第 9 章的「有效挣扎」里展开。
+
+一条可以马上用的自检：把你用 AI 的每个场景拿出来问一句——它让我练得更多了，还是替我少练了？
+
+
+## 4. Herb Simon：学习发生在学生脑子里，不在作业里
+
+进入「学习科学速览」部分，Bailey 先讲了她称为认知科学奠基人的 Herb Simon。
+
+Simon 的观点是：所有关于学习的事，最终**责任都在学习者身上**。老师能做的，只是影响学生去做某些事；真正的变化发生在学生自己的所做所想里——用她的话说，**神经元是在你自己的颅骨里发生改变的**。
+
+### 4.1 「作业产物」从来不是目的
+
+这个判断直接推出一个对 AI 时代极其关键的结论：
+
+> 你产出的那些东西（作业、代码、论文），从来就不是重点。
+
+她举了自己的例子：在编程课上，她 13 年来每个季度都布置写 Breakout 游戏这个作业，手里有** literally 数千份**这个游戏的代码。她布置这个作业，不是因为她想要这份代码——她已经有了。她要的是：让你经历**思考代码、写代码、调试代码**的过程，让你成为一个更好的计算机科学家。
+
+所以当学生让 AI 产出那份 artifact 时，那个「你」没有价值——因为 artifact 本身从来没有价值。
+
+### 4.2 表面指令之下藏着目的
+
+由此得到对学生的第二条要求：练习**看穿指令的表面，看到背后的目的**。
+
+如果老师没说清楚「为什么要写这篇八页论文」，那就需要你自己去想：
+
+- 我为什么被要求做这件事？
+- 如果我要用 AI 帮我写，我怎么确保那个「为什么」还成立？
+
+这也是她给老师的镜像建议：老师必须把每件事背后的「为什么」讲清楚——你希望学生进入 Bloom 分类法的哪一层、希望他们带走什么技能和教训。如果学生没听到这些，主动去问是合理的，甚至可能成为推动更多老师重新设计课程的契机。
+
+
+## 5. Bloom 分类法：看懂答案只是「理解」，不是「应用」
+
+接下来是学习科学里最实用的一个框架：Bloom 分类法。它由 Benjamin Bloom 于 1956 年提出，2001 年做过重要修订。
+
+它的核心是把「掌握一个主题」分成由浅到深的六个层次：
+
+### 5.1 六层认知阶梯
+
+| 层次 | 含义 |
+|---|---|
+| **记忆 remember** | 记住词汇表之类的内容 |
+| **理解 understand** | 理解含义 |
+| **应用 apply** | 能自己套用公式、概念、动手做事 |
+| **分析 analyze** | 能得出结论、在不同事物间建立联系 |
+| **评价 evaluate** | 有资格在该领域内发表意见、做判断 |
+| **创造 create** | 真正具备创造能力，位于金字塔顶端 |
+
+Bailey 提到一个形象的说法：Bloom 把艺术评论家放在艺术家**之下**——创造是这个金字塔的顶峰。
+
+对学生而言，这个框架的用处在于：你不只要知道「考什么主题」，还要知道「考到哪一层」。「这门课期末考什么」这个问题，真正该问的是考记忆、理解，还是考创造。
+
+### 5.2 经典陷阱：我以为我懂了
+
+她用一个自己「也曾经犯过」的例子说明层次错配有多普遍：
+
+拿到期中考试的练习题，看了一道题，再看它的解答，心想「哦，我完全理解这个解法，换我也会这么做」。于是误以为自己已经准备好考试了。
+
+问题在于：**读懂一个别人给你的解法，停留在「理解」层；而你需要达到的是「应用」层——自己把它做出来。**
+
+这种「我以为我在哪一层」和「我实际在哪一层」的错配，是师生之间、以及学生和自己之间大量误解的根源。
+
+### 5.3 AI 让错配更难被发现
+
+Bailey 指出，这种错配一直存在，但现在变得更糟：2026 年大学里还在布置的很多练习和作业，都是**生成式 AI 出现之前**设计的，它们假设学生会自己经历某些思考过程。
+
+最典型的崩坏案例是**写作文**。如果老师布置一篇关于某本书的论文，本意是检查你读没读、理解没理解这本书的象征和主题。但现在这个 artifact 太容易被 AI 生成，论文就不再能评估你对书的理解了——测的东西失效了。
+
+
+## 6. 练习题陷阱：AI 帮你出题，反而砍掉了高阶思考
+
+她用「出练习题」这件事，把 AI 带来的认知层次落差讲得最透。
+
+### 6.1 没有练习题时，考试真正在逼你做什么
+
+设想一门「支持比较简陋」的课：没给你练习题，只有讲座和作业，日历上有一个考试日期，你自己想办法准备。
+
+在这种条件下，你会被迫做一整串高阶活动：
+
+1. **分析**全部课程内容，做筛选和过滤；
+2. **判断**老师认为哪些是重点——比如你注意到所有讲座都在反复回到某一个主题，那大概是老师重视的东西；
+3. 这种元认知、分析模式、在高层次上反思，远不只是被动吸收讲座；
+4. 完成这些评价和分析之后，你**自己创造**能预测老师出题的练习题；
+5. 然后**应用**技能去解题；
+6. 最后还要**评价**自己给的答案对不对、自己对材料的掌握是否足以确信「题出得好、答得对」。
+
+这一整串，远超表面的「理解」。它同时调用了分析、评价、创造、应用。
+
+### 6.2 AI 出题把你锁在了浅层
+
+现在换成 AI：你说「这是所有讲义，给我三套练习题和答案」。
+
+接下来你有两条路：
+
+- 不健康的那条：看题、看答案，心想「我懂了」；
+- 稍微自律一点：自己做题，再和答案对照。
+
+Bailey 的关键判断是：**无论哪条路，你都被限制在了 Bloom 分类法的「理解」和「应用」两层**。而手动准备考试的那套流程，不只花更长时间，还把你往上推到了更高的层次和更精密的思考。
+
+![图 2　Bloom 六层与练习题陷阱：AI 出题把你锁在浅层](/articles/staying-sharp-ai-for-learning/d2_bloom_trap.png)
+
+*图 2　Bloom 六层与练习题陷阱：AI 出题把你锁在浅层*
+
+### 6.3 这不是「学生坏」
+
+她特意强调这个例子的选择：让 AI 帮你出练习题，是我们通常会认为**非常负责任、甚至完全不算作弊**的用法，是「把 AI 当作学习工具的好选择」。
+
+但恰恰是这样一个「看起来很合理」的选择里，藏着认知层次的落差。而师生双方往往都没意识到过去那个「出考试」的简单机制到底在达成什么——那些复习、综合、创造的工作，大部分是**在台面下、不可见地**发生的，它不会出现在教学大纲的文字里。
+
+结果是双方都没有沟通，也没有重新设计课程去保留其中好的部分、同时压缩它花的时间。老师只会含糊地抱怨「现在的学生质量不如以前」，却没有为这个结果承担自己的那份责任。
+
+
+## 7. 弥合鸿沟：老师和学生各该做什么
+
+Bailey 把这个问题的解法拆成师生双方各自要更主动地承担的责任。
+
+### 7.1 老师该做的
+
+她给教师的清单，核心是**反思那些过去没说出口的契约和规范**：
+
+- 不要只想「我当学生时有期中、期末，所以我的课也该有期中、期末」，而要真正反思：为什么要考试？考试作为机制，背后真正发生了什么学习？
+- 对学习目标、以及目标与课程里具体活动的联系，培养更高的**觉察力和意图性**；想清楚每件事背后的「为什么」。
+- 不只告诉学生「我要你写一篇八页论文」，还要解释：为什么？希望你们进入 Bloom 的哪一层？希望你们带走什么？
+- 向学生清楚传达这些，并且愿意适应世界已经改变这一事实——「我们不需要改变做事方式」是一厢情愿。
+- 如果把这些都做到，最终会建立起**信任**：学生会相信老师让他们走「更久、更难、更挣扎」的路，是因为想当个好教练，而不是因为老师落伍、不为他们着想。
+
+### 7.2 学生该做的
+
+对应地，学生这边：
+
+- 意识到 artifact 从来不是重点（见第 4 章）；
+- 练就看穿表面指令、看到背后目的的能力——这是老师那句「讲清为什么」的镜像；
+- 围绕任务所要求的 Bloom 层次，**设计自己的练习方式**——可能用 AI，也可能不用；
+- **开口问**：如果我没被告知为什么要做这些事，我可以说「我需要帮助理解这个作业的目的」。她鼓励这种提问，说这能反过来推动更多老师加入改革。
+
+### 7.3 观众的三条现场建议
+
+讲座现场，听众也给了一个方向，Bailey 念了几条：
+
+- 开学时与学生**开诚布公**地谈共同目标；
+- 和学生**共同制定** AI 使用政策、一起定规矩，而不是强制一刀切的零 AI 政策；
+- 回归基本功：笔试、口试、更看重质量而非数量；
+- 把作业和真实工业界的应用联系起来，说明这些技能在课堂之外怎么用；
+- 给出**详细的 AI 使用指南**，比如明确规定学生可以粘贴哪些 prompt，让 AI 更多扮演苏格拉底式的角色。
+
+
+## 8. 迁移：专家能把同一个技能认出来
+
+学习科学速览的第二站是**迁移（transfer）**：把在一个情境里学到的概念，用到另一个不同的情境里。
+
+### 8.1 表面差异会骗过新手
+
+她用自己学科的例子：在 CS106A 里，学生学会遍历一张图片里的像素来给图片加滤镜；后来又被要求遍历一个矩阵里的数据来做数据分析。
+
+对专家来说，这两个任务是**同一件事**——都是在遍历一个二维数组。但两个问题在表面上的差异，足以把新手彻底绕晕。
+
+### 8.2 好的迁移是专家的定义性特征
+
+能够迁移，正是用来定义「某领域专家」的特征之一：你拥有模式识别能力，能透过表面看到本质，认出同一个技能虽然长得不一样但依然适用。
+
+### 8.3 用 AI 练迁移的三个台阶
+
+她给出的用法是分层的：
+
+1. 让 AI 生成**许多表面情境略有不同**的例子，你练习认出「同一个技能还在适用」；
+2. 再升级到表面情境**差异更大**的例子；
+3. 最后一步最难：让它给一个**混合集**，不再总是同一个技能，得由你来判断这次该用哪个。
+
+这套练习直接指向专家能力的构建——因为专家部分地就是由「好的迁移」定义的。
+
+
+## 9. 有效挣扎与预期失败：让大脑真正改变的两种时刻
+
+接下来两个概念都落在学习的生理层面：大脑的化学与神经元连接。
+
+### 9.1 有效挣扎：看起来浪费的时间
+
+**有效挣扎（productive struggle）**指的是 learner 常常误以为是浪费时间、但其实是学习必要组成部分的那段时间——你正在和一个概念死磕。
+
+她用健身类比：一开始你处在一种「笨拙的、缺乏技能」的状态。她引用《探险活宝》（Adventure Time）里 Jake the Dog 的话：
+
+> 哥们，在任何事情上很菜，是变得擅长这件事的第一步。
+
+这段时间很难熬：承认自己不擅长某事很痛苦，你很容易想放弃，而不是撑过这段「做得很烂」的时期。她强调这里需要**不可避免的时间投入**：确实有更好的锻炼方式，但你也**不可能**把锻炼时间压到接近零还保持体能；学习同样不可避免地需要时间，并且伴随不适。
+
+关键提示：
+
+> 留意别让你的 AI 使用绕过了有效挣扎。
+
+那些「原地打转」的时间往往是必要的——神经元在不断放电、还没连起来，正是反复尝试之后才终于建立连接。那段时间看起来没有产出，但那正是你的大脑在**物理层面发生改变**，就像肌纤维在物理层面改变一样。别把这段时间从自己身上夺走。
+
+### 9.2 预期失败：「我以为是 C，答案是 A」
+
+**预期失败（expectation failure）**是另一种让大脑准备好学习的时刻。
+
+她先讲大脑化学：恐慌和恐惧会**抑制**学习，但**适量的不适**——恰好的一点羞耻感——反而是生理层面很强的学习催化剂。这个「恰好的量」就是预期失败。
+
+她用自己在编程课上的做法解释：课中让学生回答一个小问题来检查理解。当你**自信地**认为答案是 C、按了 C、觉得自己完全掌握了，结果却发现正确答案是 A——
+
+> 那一刻的「啊，我错了」，就是预期失败。
+
+此时大脑被调到了**特别愿意吸收新信息**的状态。她把它类比回进化层面的生存机制：在负面惊喜之后，大脑非常急于搞明白如何避免再犯。
+
+可执行提示：
+
+> 让 AI 用那些你会惊讶地答错的问题来考你，然后找出自己哪里想错了，继续学下去。
+
+![图 3　学习科学四概念：责任、迁移、有效挣扎、预期失败](/articles/staying-sharp-ai-for-learning/d2_learning_science.png)
+
+*图 3　学习科学四概念：责任、迁移、有效挣扎、预期失败*
+
+
+## 10. 让 AI 逼你：五类「自我施压」提示词
+
+讲了这么多原理，Bailey 给出一组可以直接用的提示词，共同点是：**让 AI 当那个严厉的好教练，而不是替你把活干了的枪手。**
+
+### 10.1 五类提示词
+
+**一、指出弱点但不代劳**
+
+> 这是我的草稿（我自己写的）。最薄弱的部分是哪里？不要给修改建议，只告诉我哪些地方需要我注意。
+
+她描述了一个几乎人人都有的体验：你心里其实隐约知道文章的某部分不够好，但潜意识里有点不敢面对，就告诉自己「也没那么糟」，希望蒙混过关。然后给朋友、编辑或老师看，他们一下子就指到那里——正是你需要的那股推动力，让你承认「好吧，那块确实有点勉强」，然后给它应有的关注。你不需要 AI 去修，你只是需要有人类大脑的注意力被引导到那里，然后自己修。
+
+**二、采访你直到你露怯**
+
+> 就这个话题采访我，一直追问，直到找到我不再知道自己所说为何的地方。
+
+这是参与式的角色扮演式来回。
+
+**三、补你漏掉的来源**
+
+> 这是我的草稿和参考文献，建议 5 个我可能忽略的相关来源。
+
+她特别说明这条来自三位客座研究员之一 Marcus Cover——他讲过自己用 AI 帮忙写论文里几段话，结果花了很长时间，正是在践行「用 AI 让任务更难、更久、更挣扎」。
+
+**四、面试 pressure test**
+
+> 我明天面试一个 fellowship。这是我的简历和职位说明。问我最可能遇到的 10 个最难的问题，要能质疑我是否真的胜任。我们做角色扮演面试，我回答辩护时，你可以继续追得更狠。
+
+她说这是在邀请 AI 扮演一个相当严厉的私人教练，真的在你耳边冲你喊。
+
+**五、预判最严苛的批评**
+
+> 这是我的草稿。我委员会里有个人不合理地严格，无论工作多强都能挑出毛病。如果我这样交上去，预判他至少会给的 10 条负面反馈。
+
+她还给了第六个变体：把研讨课的阅读清单「升级」——承认老师要照顾最低公分母，但请 AI 建议 15 个如果这是一整个学期而非一个季度可能会包含的额外阅读，你挑战自己把这些也读了。
+
+### 10.2 一组对照：AI 超级用户的观察
+
+Bailey 提到她对软件工程领域 AI 超级用户的访谈：这些人观察到，团队里每个人都在用同样的 AI 工具读写和 review 代码，甚至有人搞「大象—金鱼」式的结构——人根本不必读写任何一行代码，写由 agent 做，review 也由 agent 做。
+
+但即便在这种强制结构下，工程师们说：**团队里有些人比其他人快好几倍、产出质量高得多。**
+
+她觉得这很鼓舞人心：这意味着**人带进工具的 context 仍然重要**，即便在这些 AI 最大化的工作场所。
+
+
+## 11. 不可委托区：先定义目标，再决定外包什么
+
+既然人的判断仍然关键，那判断的锚点是什么？Bailey 的答案是：**你自己定义的目标。**
+
+### 11.1 先定义目标，再做信息访谈
+
+她的建议是：
+
+- 真正地**定义你的目标**，想清楚什么对你重要；
+- 或许可以自己去做一些**信息访谈**，找那些你希望沿着其职业道路走的人；
+- 弄清楚他们在工作中**仍然依赖哪些技能**；
+- 然后自己决定：这些是我需要的技能；那些我可以让它萎缩；另一些可以外包给 AI。
+
+她用 PPT 举例：如果你真的很想当工程师，做一份漂亮的幻灯片可能不是你个人觉得对职业有多重要的技能，那让 AI 把内容美化成幻灯片，是你愿意做的妥协。但另一方面，如果你想以任何方式参与设计——哪怕不是 PPT 设计，而是结构设计之类——那你可能仍会觉得「我的设计感需要每天打磨」，这意味着 PPT 得自己做，因为在锻炼那块肌肉，你需要全力投入去练它。
+
+不同人会有不同答案，取决于你处在职业生涯的哪个位置。
+
+### 11.2 职业红线与生活红线
+
+但有一件事是共同的：你需要一种**内在的、强烈的投入感**，去做那些发展所需技能的事，并为自己定义清楚——**这些是我在职业发展中不会跨越的红线**。
+
+她把同样的追问从职业推到**生活**：
+
+有位以前的学生在 LinkedIn 发帖子，讲自己如何决定在生活里全面转向 AI 最大化，列出了所有交给 agent 做的事：安排旅行、管理家里杂货库存和购物清单等等。清单里有一条是——**在群聊里逗我的朋友们开心**。
+
+Bailey 说，如果我是他的朋友，过去一个月在群里被那些消息逗乐，然后读到这条，我会有某种复杂的感受。
+
+于是她问：在个人生活里，你有哪些**使用 AI 或消费 AI 内容的红线**是想遵守的？
+
+这些「你不会委托给 AI 的事」被她称为 **no-delegation zones（不可委托区）**——无论是职业上的还是生活里的。
+
+
+## 12. AI 依赖日志：负责任的用法是移动靶
+
+定义了红线之后，难题是**跟进**。她借用一个项目管理 / 风险管理的概念来解。
+
+### 12.1 从项目管理借来的工具
+
+在项目管理里，**dependency log（依赖日志）**用来追踪一个项目里哪些部分依赖他人的工作。比如建筑公司工人都到位了，但如果木材没送到，工期就会因为外部因素延误——追踪这些外部依赖就是依赖日志的目的。
+
+她建议你给自己做一个 **AI 依赖日志**：
+
+- 它必须**轻量级**，否则习惯维持不下去；
+- 记录你在用 AI 做的任务；
+- **定期回看**，反思几类问题：
+  - 我现有的哪些技能可能正在萎缩？
+  - 我需要发展但可能没在发展的技能有哪些？
+  - 哪些更高层次的 Bloom 能力，我可能没怎么进入？
+  - 诚实追问：我的使用是否已经变成**过度依赖**，偏离了我为自己设定的目标？
+
+一个省力的技巧：如果你工作确实需要大量用 AI，可以让 AI 回顾和你的全部聊天历史，总结你一直在把它用在哪些方面。
+
+### 12.2 同样的行为，不同的风险
+
+为了说明「风险因经验而异」，她给了一个精确的例子：
+
+在 30 年间，某些类型的软件代码她写过几百甚至几千次，还教过**一万多名**学生怎么写。现在想象另一所大学的学生第一次学写这类代码。
+
+两个人翻看各自过去 7 天的 AI 依赖日志，发现**两个人都记录了 5 次用 Copilot 写这类代码**。同样的任务，同样的频率——那么这 5 次对那位学生和对她，影响一样吗？
+
+她认为**完全不一样**：
+
+> 负责任的 AI 使用是一个移动靶，会随着你的经验水平变化。
+
+即便有 30 年经验，如果她整整一年完全不自己写这类代码、只让 Copilot 写，她也可能出现某种萎缩。她从工业界的朋友和学生那里确实听到这种惊讶：原以为像骑自行车一样一旦学会就不会忘，结果用 AI 写代码一整年后，会突然发现「哦，我其实有点忘了怎么做」。
+
+所以差别不在「有没有风险」——她也有风险——而在**风险的程度对已有专长的人和尚未建立专长的人截然不同**。记住这一点。
+
+### 12.3 重新给角色打分
+
+带着这个认识，她回到第 2 章的角色清单，加上几个新角色：让 AI 生成供人修改的初稿、生成一份完整的初稿、从大纲生成文章、从大纲生成幻灯片。
+
+她请大家在「永远没问题」到「永远不可接受」之间给每个角色打分，并且追问：**新手和专家的评分是否不同？**——答案是应该不同，这正是「移动靶」的具体体现。
+
+![图 4　负责任的 AI 使用闭环：目标 → 红线 → 依赖日志 → 复盘 → 披露](/articles/staying-sharp-ai-for-learning/d3_responsible_loop.png)
+
+*图 4　负责任的 AI 使用闭环：目标 → 红线 → 依赖日志 → 复盘 → 披露*
+
+
+## 13. 披露：像营养标签一样说清你怎么用了 AI
+
+最后一大部分是披露与透明。
+
+### 13.1 一条「怕被父母发现」的检验
+
+她先引用《红字》（The Scarlet Letter）：
+
+> Be true, be true, be true. Show freely to the world if not your worst, yet some trait whereby the worst may be inferred.
+
+别把骷髅藏在柜子里，对你是谁、做什么保持透明。
+
+她又用主日学里听到的一条标准：如果你不想让父母发现你做了某事，那这就是个很好的「gut check」——说明这事大概本来就不该做。
+
+由此得到一条披露准则：
+
+> 如果对 AI 使用的透明会让您互动的人感到不安，那你大概本来就不该用 AI 做那件事——不管你披不披露。
+
+她把 Hester Prynne 象征通奸的红字 A 改编成现代的「因使用 AI 而受羞辱」的红字 A，并当场声明：这一页那张图是 AI 生成的，由 Google Nano Banana 2.1 专为本幻灯片制作；据她所知，这是整门课程幻灯片里唯一一张 AI 生成的图。
+
+### 13.2 营养标签式披露五要素
+
+怎么披露？核心是**具体**。她用科学研究的「可复现性」类比：你要描述实验条件，让别人能复现同样条件得到同样结果。用到 AI 上，就是：
+
+| 要素 | 要做什么 |
+|---|---|
+| **点名模型与版本** | 说清用的是哪个模型、哪个版本 |
+| **说明使用性质** | 别只写「本文使用了 Gemini」——用来做什么？只是 copy edit？还是全文代写？还是做数据分析生成图表？说准确 |
+| **标注伦理考量** | 比如用 LLM 做社媒情绪分析，要说明其中的伦理问题 |
+| **重申作者责任** | 简短确认作者对全部内容负责 |
+| **说明审阅步骤** | 说清你为真正承担这份责任做了哪些具体动作 |
+
+她给了一个可以直接套用的披露范例：
+
+> 在本文准备过程中，作者使用 ChatGPT Copilot 对稿件进行了文字编辑。使用这些工具后，作者按需审阅并编辑了内容。作者对出版物内容承担全部责任。
+
+她强调，披露要像一个**营养标签（nutrition label）**，而不只是那个红字 A——信息丰富、具体、可核查。
+
+### 13.3 社群规范与互惠
+
+最后她把视角从个人推到社群：
+
+- 如果你所在的社群**没有披露的结构、规范、预期，也没有表格、格式、清单**这类基础设施，那么你自己单独做披露，反而更引人注目，本身就有某种羞辱和噤声的效果。
+- 但无论你对 AI 使用的态度如何，有一点应该都能同意：**对 AI 使用保持沉默，永远是不健康的。**
+- 所以为更健康的透明文化做贡献，是每个学术社群当下都需要做的事；记者、以及要求政客在 AI 生成的广告视频/图片底部加免责声明的法规，也是同一个方向。有了标准化方式，大家都披露，才形成公平环境。
+
+她还要强调**互惠（reciprocity）**：
+
+- 如果老师希望学生在作品里引用 AI 使用，就该愿意在自己的课件里标注 AI 使用。
+- 这不意味着要遵守同样的规则——因为对学习者和对专家的影响不同。所以有时看起来像伪善，实则是一种**理性的差异**；但即便有这种理性差异，**把差异本身透明地讲出来**，依然是一种尊重、互惠和礼貌。
+
+她把矛头也转向 AI 公司：
+
+- 她举了一个正面例子：Anthropic 公开了给 Claude 模型的 system prompt，而多数其他厂商没有——这些 prompt 会显著影响模型行为。
+- 她还讲了 **model cards**：由 Margaret Mitchell 和 Timnit Gebru 在 Google 做负责任 AI 研究时提出，类比食品营养标签，随模型发布，说明训练数据是什么、用了什么算法、训练数据的版权来源是否正当、benchmark 评估（尤其是种族、性别、文化、地域方面的偏见）、以及预期目标领域和禁用用途。
+
+
+## 14. 一图速览
+
+把这一讲压缩成一张图：从「AI 在学习中的角色」出发，用「是否让你更费劲」做判定，经过学习科学的四个概念，落到「让 AI 逼你」的提示词，再用「目标—红线—依赖日志—复盘—披露」把整个用法关成一个负责任的闭环。
+
+![图 5　一图速览：从角色光谱到负责任闭环](/articles/staying-sharp-ai-for-learning/d4_at_a_glance.png)
+
+*图 5　一图速览：从角色光谱到负责任闭环*
+
+三条最该带走的话：
+
+> 好的 AI 使用，让你在同一件事上花更多时间、更努力、更挣扎。
+
+> 看懂答案只是「理解」，自己能做出来才是「应用」——AI 最容易把你留在浅层。
+
+> 关于 AI 使用的集体沉默永远不健康；披露需要社群规范，而不是靠个人单打独斗。
+
+ lecture 最后，Bailey 说下周是感恩节周没有课，之后的周二回来上本季度最后一讲。
+
+---
+
+*资料来源：Stanford CS193T《Thinking with AI》Lecture 8《Staying Sharp: How to Use AI for Learning》，Cynthia Bailey，2026-11-17 录制。本笔记为学习整理，非课程原文翻译。*
+
+<<<en>>>
+
+> Compiled from Stanford CS193T Lecture 8, "Staying Sharp: How to Use AI for Learning" with Cynthia Bailey. The source was an English transcript with Chinese translation for the first few minutes only; this edition removes filler and timestamps, reorganizes the material into 14 chapters, and preserves every concept, example, number, and quoted line. The two language editions correspond chapter by chapter.
+
+## Table of Contents
+
+1. [Overview: good AI use makes you work harder](#1-overview-good-ai-use-makes-you-work-harder)
+2. [The spectrum of AI roles in learning](#2-the-spectrum-of-ai-roles-in-learning)
+3. [The counterintuitive rule: good AI use costs more effort](#3-the-counterintuitive-rule-good-ai-use-costs-more-effort)
+4. [Herb Simon: learning happens in the student's head](#4-herb-simon-learning-happens-in-the-students-head)
+5. [Bloom's taxonomy: understanding a solution is not applying it](#5-blooms-taxonomy-understanding-a-solution-is-not-applying-it)
+6. [The practice-exam trap: AI-generated questions cut out higher thinking](#6-the-practice-exam-trap-ai-generated-questions-cut-out-higher-thinking)
+7. [Bridging the gap: what faculty and students each must do](#7-bridging-the-gap-what-faculty-and-students-each-must-do)
+8. [Transfer: experts recognize the same skill in disguise](#8-transfer-experts-recognize-the-same-skill-in-disguise)
+9. [Productive struggle and expectation failure](#9-productive-struggle-and-expectation-failure)
+10. [Prompts that make AI push you](#10-prompts-that-make-ai-push-you)
+11. [No-delegation zones: define goals before outsourcing](#11-no-delegation-zones-define-goals-before-outsourcing)
+12. [The AI dependency log: responsible use is a moving target](#12-the-ai-dependency-log-responsible-use-is-a-moving-target)
+13. [Disclosure: be specific, like a nutrition label](#13-disclosure-be-specific-like-a-nutrition-label)
+14. [At a glance](#14-at-a-glance)
+
+
+## 1. Overview: good AI use makes you work harder
+
+Bailey opens with the question of how to use AI for learning in a way that serves your long-term interests. Her route: the roles AI can play, a fast tour of learning science, preserving your voice, and closing on disclosure and transparency.
+
+The session is not about whether to use AI in the abstract. It puts each concrete use under the microscope: which level of cognition does it engage? Is it doing the work for you, or pushing you to do it? Is it building a skill or letting one atrophy?
+
+Three claims anchor everything that follows:
+
+- **Responsibility stays with the learner.** Teachers can only influence what students do; the neurons change inside the student's own skull.
+- **Cognition has levels.** "Understanding a solution" and "producing it yourself" are different levels, and AI tends to keep you on the shallow one.
+- **Silence is unhealthy.** Collective silence about AI use helps no community; disclosure needs shared norms, not lone individuals.
+
+
+## 2. The spectrum of AI roles in learning
+
+The obvious use is to paste an assignment prompt and say "please do this for me." Bailey labels that role plainly: **erasing learning**.
+
+But she stresses it is not the only role, nor one she is even willing to list. In her brainstorm of "pro-learning" roles, she deliberately excludes uses that obviously circumvent learning.
+
+### 2.1 Nine "pro-learning" roles
+
+| Role | What it does |
+|---|---|
+| **Grader** | Not an official grader — checks your work before submission and flags what to address |
+| **Feedback generator** | Gives feedback on your draft |
+| **Copy editor** | Polishes language, fixes typos |
+| **Practice-question generator** | Produces questions for self-testing |
+| **Brainstorming partner** | Helps you pick a direction you care about before you start writing |
+| **Debate spar** | Debates with you, forcing you to articulate your position |
+| **Search engine / literature aide** | Finds sources and helps map the literature of a field once you have a topic |
+| **Concept explainer** | Re-explains something the instructor said that did not land |
+| **Accessibility aid** | Supplies alternative-format materials and customized support |
+
+Mapping the literature was singled out: for a newcomer to a discipline, one of the steepest learning curves is grasping the overall landscape of existing work, and AI helps here. "Concept explainer" is what Stanford student surveys show many students use AI for most.
+
+![Figure 1　The spectrum of AI roles in learning, from erasing learning to sparring](/articles/staying-sharp-ai-for-learning/d1_roles_spectrum_en.png)
+
+*Figure 1　The spectrum of AI roles in learning, from erasing learning to sparring*
+
+### 2.2 The ends are not "use / don't use"
+
+Bailey asks the audience to reflect on which roles genuinely help their learning and how often they use them — and then, "what three did I leave off?" She jokes her list is completely comprehensive, but the real point is that roles can be extended.
+
+In Chapter 12 she returns to this list, adding roles like "AI generates a first draft for human revision," "AI generates a complete first draft," and "AI turns an outline into an essay or slides," then asks the audience to rate them — and to rate them differently for novices versus experts. Whether a role is good cannot be judged apart from who is using it and when.
+
+The list is not a whitelist; it is a spectrum, and the same task sits at different points for different people and stages.
+
+
+## 3. The counterintuitive rule: good AI use costs more effort
+
+Early on, Bailey throws out a deliberately provocative rule:
+
+> To maximize your learning, your use of AI should make you spend **more** time on the same task, work harder, and struggle **more** than you otherwise would.
+
+This is the opposite of how most people reach for AI: when a deadline looms, the task takes too long, and you no longer want to struggle, AI is called in to smooth things over. She wants that inverted.
+
+### 3.1 The fitness metaphor: a good trainer makes you do one more rep
+
+The fitness analogy runs through the whole lecture:
+
+- You do not get fit by going easier on yourself.
+- A good personal trainer motivates you to work out more often. Signing up for a class with scheduled sessions creates a sense of obligation, so you spend more minutes per week than you would otherwise.
+- A good trainer also pushes you harder than you would alone — coaxing out one last rep when, on your own, it would be easy to say "I've maxed out."
+
+Translated to learning: if AI makes things faster, easier, and less effortful, it is playing the role of the person who lets you slack off, not the good trainer.
+
+### 3.2 Effort is necessary, not sufficient
+
+She is not saying "any time spent is good" and does not treat pain as the goal. There are better and worse ways to train; she explicitly says duration is not the only thing that matters.
+
+What she stresses is a **lower bound**: you cannot take exercise time to near zero and stay fit, and learning is the same — it necessarily takes time and involves discomfort, which she jokingly calls "type two fun."
+
+So read it correctly: effort is a necessary condition, not a sufficient one. The task is not to grind time on purpose, but to avoid letting AI cut away the time that "looks unproductive while your brain is physically changing." That idea returns in the productive-struggle section.
+
+A quick self-check: for each place you use AI, ask — did it make me train more, or do less for me?
+
+
+## 4. Herb Simon: learning happens in the student's head
+
+Opening the learning-science section, Bailey turns to Herb Simon, whom she calls a founder of cognitive science.
+
+His claim: ultimately all responsibility for learning lies with the learner. Teachers can only influence what students do; the real change happens in what students do and think — in her words, **the neurons that have to change are inside your own skull**.
+
+### 4.1 The artifact was never the point
+
+This yields a conclusion crucial for the AI era:
+
+> The artifacts you create — assignments, code, papers — were never the point.
+
+Her example: in a programming class she has assigned writing a Breakout game every quarter for 13 years, and literally has thousands of copies of that code. She does not assign it because she wants the code; she already has it. She wants you to go through thinking about the code, writing it, and debugging it, to become a better computer scientist.
+
+So when a student has AI produce the artifact, "the you" has no value — because the artifact never had value.
+
+### 4.2 See past the instruction to the purpose
+
+This gives the second demand on students: practice seeing past the surface of an instruction to the purpose behind it.
+
+If the instructor never said why you must write an eight-page paper, it falls to you to reflect:
+
+- Why am I being asked to do this?
+- If I use AI to help, how do I preserve that "why"?
+
+This mirrors her advice to faculty: explain the why behind everything — which Bloom level you hope to induce, what skills and lessons you hope students take away. If students never hear this, asking is legitimate, and can even become the catalyst that gets more faculty to redesign their courses.
+
+
+## 5. Bloom's taxonomy: understanding a solution is not applying it
+
+Next comes one of the most practical frameworks in learning science: Bloom's taxonomy, published by Benjamin Bloom in 1956 and substantially revised in 2001.
+
+Its core is a ladder of depth for "knowing a subject."
+
+### 5.1 Six levels of cognition
+
+| Level | Meaning |
+|---|---|
+| **Remember** | Memorize, e.g. a glossary of vocabulary |
+| **Understand** | Comprehend meaning |
+| **Apply** | Use formulas or concepts yourself, do things yourself |
+| **Analyze** | Draw conclusions, make connections between things |
+| **Evaluate** | Be qualified to hold opinions and judge within the domain |
+| **Create** | Actually create — the peak of the pyramid |
+
+Bailey notes the memorable image: Bloom places art critics **below** artists; creating is the top of the pyramid.
+
+For students, the payoff is: you need to know not just which topics are tested, but at what level. The real question behind "what's on the exam" is whether it tests remembering, understanding, or creating.
+
+### 5.2 The classic trap: "I get it"
+
+She uses a case she admits she was guilty of herself:
+
+You get a practice exam for an upcoming midterm, look at a problem, then look at its solution, and think "oh, I totally understand that — I'm sure I would have done the same." So you believe you are ready.
+
+The problem: **understanding a solution someone gives you is the "understand" level; what you need is "apply" — doing it yourself.**
+
+This mismatch between where learners think they are and where they actually are is the root of many misunderstandings — between teachers and students, and between students and themselves.
+
+### 5.3 AI makes the mismatch harder to see
+
+The mismatch always existed, she says, but AI makes it worse: many exercises assigned in universities in 2026 were designed before generative AI, on the assumption that students would go through certain thinking processes themselves.
+
+The clearest breakdown is the **essay**. Assigning an essay about a book was a way to check that you read and understood the book's symbolism and themes. But now that artifact is trivially produced by AI, the essay no longer assesses understanding — the thing being measured has stopped working.
+
+
+## 6. The practice-exam trap: AI-generated questions cut out higher thinking
+
+The "practice exam" example shows the cognitive gap most clearly.
+
+### 6.1 What an exam used to force you to do
+
+Picture a class with austere support offerings: no practice exam, just lectures and homework, and a date on the calendar. You must figure out how to prepare.
+
+Those conditions force a chain of higher-order activity:
+
+1. **Analyze** all course content, filtering and sifting it;
+2. **Judge** what the instructor seems to prioritize — e.g. noticing a theme revisited across all lectures, and inferring it matters;
+3. Engage in metacognition, pattern analysis, and reflection at a level far above passively absorbing lectures;
+4. Having done that evaluation and analysis, **create** practice problems that anticipate the instructor's;
+5. **Apply** your skills to solve them;
+6. **Evaluate** whether your answers are right and whether your mastery is sufficient to trust that you wrote good questions and answered correctly.
+
+That is far beyond surface understanding. It draws on analysis, evaluation, creation, and application at once.
+
+### 6.2 AI-generated questions lock you in the shallow tiers
+
+Now with AI: "Here are all the lecture slides; make me three practice exams with solutions."
+
+Two paths follow:
+
+- The unhealthy one: look at the problem and solution, think "yeah, I get it";
+- The slightly more disciplined one: solve the problems yourself, then compare with the solutions.
+
+Her key judgment: **either way, you are restricted to the "understand" and "apply" tiers.** The manual route not only takes longer — it pushes you up the taxonomy into more sophisticated thinking.
+
+![Figure 2　Bloom's six levels and the practice-exam trap](/articles/staying-sharp-ai-for-learning/d2_bloom_trap_en.png)
+
+*Figure 2　Bloom's six levels and the practice-exam trap*
+
+### 6.3 This is not "students are bad"
+
+She chose this example precisely because asking AI to make a practice exam is something we would typically regard as **very responsible, not remotely cheating** — a good choice for using AI as a learning tool.
+
+And yet, inside that reasonable choice lies a gap in cognitive sophistication. Neither side, she argues, has a strong awareness of what the simple mechanism of "giving an exam" used to accomplish — the reviewing, synthesizing, and creating mostly happened off the books, invisibly, and never showed up in the language of a syllabus.
+
+The result: no communication, and no redesign of the course to preserve what was good while streamlining the time it took. The instructor just grumbles vaguely that students seem lower quality than in the past, without taking responsibility for their part in the outcome.
+
+
+## 7. Bridging the gap: what faculty and students each must do
+
+Bailey splits the solution into responsibilities both sides must take more actively.
+
+### 7.1 What faculty must do
+
+Her list for faculty centers on **reflecting on the real, mostly unstated contracts and norms of the past**:
+
+- Do not just think "I had a midterm and final as a student, so my course needs a midterm and final." Reflect on why exams were given and what learning really happened through the exam mechanism.
+- Cultivate greater awareness and intentionality about learning goals and how they connect to specific course activities; think carefully about the why behind everything.
+- Do not merely say "I want you to write an eight-page paper" — explain why, which Bloom levels you hope to induce, and what skills and lessons you hope students take away.
+- Communicate this clearly to students, and be willing to adapt to a changed world; saying "we don't need to change how we do things" is wishful thinking.
+- If faculty do all this, it builds **trust**: students will believe that asking them to do things the longer, harder, more-struggle way comes from wanting to be a good personal trainer, not from being out of touch.
+
+### 7.2 What students must do
+
+Correspondingly, students should:
+
+- Recognize that the artifact was never the point (Chapter 4);
+- Build the skill of seeing past surface instructions to the purpose behind them — the mirror of the faculty advice;
+- **Design study practices** around the Bloom levels the task requires — possibly including AI, possibly not;
+- **Ask**: if you are not told why you are asked to do things, say "I need help understanding the point of this assignment." She encourages this, noting it can catalyze more faculty change.
+
+### 7.3 Three suggestions from the audience
+
+During the session, Bailey read out several audience ideas:
+
+- Have open conversations with students at the start of the quarter to share mutual goals;
+- Craft AI-usage policies together and set ground rules jointly, rather than enforcing a zero-AI policy;
+- Return to basics: written tests, oral exams, more focus on quality over quantity;
+- Show how assignments connect to skills used in industry beyond the classroom;
+- Give detailed AI-usage guidelines — for example, specifying which prompts students may paste so AI takes a more Socratic role.
+
+
+## 8. Transfer: experts recognize the same skill in disguise
+
+The second learning-science stop is **transfer**: taking a concept learned in one context and applying it in a different one.
+
+### 8.1 Surface differences fool beginners
+
+Her example, from her own discipline: in CS106A a student learns to loop over pixels in an image to apply a filter, and is later asked to loop over data in a matrix for analysis.
+
+To an expert, these are the **same task** — both loop over a two-dimensional matrix. But the surface differences can genuinely throw beginners off.
+
+### 8.2 Good transfer defines expertise
+
+Strong transfer is one of the characteristics used to define an expert in a domain: the ability to pattern-match, see beyond the surface, and recognize when the same skill applies even though it looks different.
+
+### 8.3 Three steps to practice transfer with AI
+
+Her staged approach:
+
+1. Ask AI for **many examples with slightly different surface contexts**, and practice recognizing that the same skill still applies;
+2. Move to examples whose surface context is **more dramatically different**;
+3. The trickier final step: ask for a **mixed set** where it is not always the same skill, and it is up to you to recognize which one applies.
+
+This builds directly toward expertise, which is partly defined by good transfer.
+
+
+## 9. Productive struggle and expectation failure
+
+The next two concepts both sit at the physiological level of learning — brain chemistry and neural connections.
+
+### 9.1 Productive struggle: time that looks wasted
+
+**Productive struggle** is time learners often mistake for wasted time, but which is a necessary part of learning — time spent wrestling with a concept.
+
+The fitness analogy again: you start in a state of awkward lack of skill. She quotes Jake the Dog from *Adventure Time*:
+
+> Dude, sucking at something is the first step towards being sort of good at something.
+
+That time is hard: confronting the fact that you are bad at something is difficult, and it is tempting to abandon the task rather than push through. She stresses an **inescapable investment of time**: there are better and worse ways to train, but you cannot take training time to near zero and stay fit; learning is the same, and involves discomfort — what she charitably calls "type two fun."
+
+The key tip:
+
+> Be mindful that your use of AI does not circumvent productive struggle.
+
+Time spent spinning your wheels is often necessary: neurons are firing and firing without quite connecting, and it takes repetition before they finally make the connection. That time seems unproductive, but it is when your brain is physically changing, just as muscle fibers physically change. Do not rob yourself of it.
+
+### 9.2 Expectation failure: "I thought it was C, the answer is A"
+
+**Expectation failure** is another moment that primes the brain to learn.
+
+She starts with brain chemistry: panic and fear inhibit learning, but a certain amount of discomfort — just the right amount of shame — can be a powerful physiological catalyst for learning. That "just right amount" is expectation failure.
+
+Her example from her programming class: students answer a quick question mid-class to check understanding. When you confidently think the answer is C, press C, feel you have it nailed — and then discover the answer was actually A:
+
+> That moment of "wait, I was wrong" is expectation failure.
+
+At that point the brain is primed to absorb new information. She likens it to an evolutionary survival mechanism: after a negative surprise, the brain is eager to figure out how to make sure it never happens again.
+
+The actionable tip:
+
+> Prompt AI to challenge you with questions you will be surprised to get wrong, then figure out where you went wrong and learn more.
+
+![Figure 3　Four learning-science concepts: responsibility, transfer, productive struggle, expectation failure](/articles/staying-sharp-ai-for-learning/d2_learning_science_en.png)
+
+*Figure 3　Four learning-science concepts: responsibility, transfer, productive struggle, expectation failure*
+
+
+## 10. Prompts that make AI push you
+
+After the principles, Bailey offers a set of prompts to use directly. Their shared trait: **let AI be the demanding good trainer, not the ghostwriter who does the work for you.**
+
+### 10.1 Five kinds of prompts
+
+**One: name the weakest parts, without fixing them**
+
+> Here is my draft, which I wrote myself. What are the weakest parts? Do not suggest fixes — just tell me which parts need my attention.
+
+She describes an almost universal experience: deep down you know a part of your essay or argument is not great, but facing it feels daunting, so you tell yourself it is not that bad and hope to move on. Then you show it to a friend, editor, or teacher, who zeroes right in on it — the inducement you need to admit "yeah, that part was a bit of a stretch" and give it the attention it needs. You do not need AI to fix it; you only needed your human attention directed there, then you fix it yourself.
+
+**Two: interview me until I run out of knowledge**
+
+> Interview me on this topic and push until you find the limits of where I no longer know what I'm talking about.
+
+This is an engaging, back-and-forth role play.
+
+**Three: suggest sources I overlooked**
+
+> Here is my draft and bibliography. Suggest five relevant sources I may have overlooked.
+
+She credits this one to Marcus Cover, one of three guest speakers on research day, who described using AI to help write a couple paragraphs of his paper — which took forever, and was exactly an instance of using AI to make the task harder, longer, and more struggling.
+
+**Four: pressure-test an interview**
+
+> I'm interviewing for a fellowship tomorrow. Here is my resume and the description of the opportunity. What are the 10 toughest questions I might get that challenge whether I'm really qualified? Let's role-play the interview, and when I answer to defend myself, you can push me even further.
+
+She calls this inviting AI to be a pretty harsh personal trainer, yelling in your ear.
+
+**Five: anticipate the harshest critic**
+
+> Here is my draft. One person on my committee is unreasonably strict and always finds things to criticize no matter how strong the work. Anticipate at least 10 pieces of negative feedback he might give if I turn this in as is.
+
+She also offers a sixth variant: "level up" a seminar reading list — acknowledging that the instructor must design for a lowest common denominator, but asking AI to suggest 15 more readings that might have been included if the course were a semester rather than a quarter, and committing to tackle them.
+
+### 10.2 A contrast: what AI super users observe
+
+Bailey describes interviews with AI super users in software engineering: teams where everyone uses the same AI tools to read, write, and review code — some even running an "elephant–goldfish" structure in which the human never needs to write or read a single line, because agents do both writing and reviewing.
+
+Yet even under a mandated structure like that, engineers reported that some people on the team were many times faster and more effective, with higher-quality output.
+
+She finds this encouraging: the context the human brings to the tool still matters, even in AI-maximalist workplaces.
+
+
+## 11. No-delegation zones: define goals before outsourcing
+
+If human judgment remains decisive, what is its anchor? Bailey's answer: **the goals you define for yourself.**
+
+### 11.1 Define goals, then do informational interviews
+
+Her advice:
+
+- Really **define your goals** and think about what matters to you;
+- Perhaps conduct your own **informational interviews** with people whose careers you would like to follow;
+- Find out which skills they still rely on in their work;
+- Then decide for yourself: these are the skills I need; those I can let atrophy; others I can outsource to AI.
+
+Her example: if you are focused on being an engineer, making a beautiful slide deck may not feel important to your career, so letting AI beautify your content into slides is a compromise you are willing to make. On the other hand, if you want any involvement in design — even structural design rather than PowerPoint design — your design sense may need refining every day, which means doing the slides yourself, going all in on exercising that muscle.
+
+Different people will reach different answers, depending on where they are in their careers.
+
+### 11.2 Career red lines and life red lines
+
+What is shared is the need for a **fierce internal dedication** to do what it takes to develop the skills you need, and to define for yourself: these are red lines I will not cross in my professional development.
+
+She then extends the same question from career to **life**:
+
+A former student posted on LinkedIn about deciding to go AI-maximalist in life, listing everything he had set agents to do: organizing travel, managing grocery inventory and shopping lists, and so on. One item was: **entertain my friends in group chats.**
+
+Bailey said that if she were his friend, and had been amused in group chats by messages from him over the past month, then read that bullet point, she would feel a certain way about it.
+
+So she asks: in your personal life, what red lines do you want to observe around using AI or consuming AI content?
+
+She calls these **no-delegation zones** — things you will not delegate to AI, in career and in life.
+
+
+## 12. The AI dependency log: responsible use is a moving target
+
+Once red lines are defined, the hard part is follow-through. She borrows a tool from project and risk management.
+
+### 12.1 A tool borrowed from project management
+
+A **dependency log** in project management tracks the parts of a project that depend on other people's work. A construction crew can be ready, but if the lumber delivery does not arrive, the schedule slips through no fault of their own — tracking those external dependencies is the point.
+
+She suggests making yourself an **AI dependency log**:
+
+- It must be **lightweight**, or you will not sustain the habit;
+- Record the tasks you use AI for;
+- **Review it periodically** and reflect:
+  - Which of my existing skills may be atrophying?
+  - Which new skills do I need to develop but may not be developing?
+  - Which higher Bloom levels may I not be pushing into enough?
+  - Honestly: has my use become overreliance, out of alignment with the goals I set for myself?
+
+A low-effort trick: if work requires heavy AI use, have AI review your entire chat history and summarize what you have been using it for.
+
+### 12.2 Same behavior, different risk
+
+To show that risk varies with experience, she gives a precise example:
+
+Over 30 years, she has written certain types of software code hundreds or thousands of times, and taught more than 10,000 students to do it. Now imagine a student at another university learning to write that type of code for the first time.
+
+Both look at their AI dependency logs for the past seven days and find that **both recorded five times using Copilot to write that type of code**. Same task, same frequency — do those five instances affect the student the way they affect her?
+
+Her answer: **not at all.**
+
+> Responsible AI use is a moving target that changes as your experience level changes.
+
+Even with 30 years of experience, if she went a whole year never writing that code herself, only having Copilot do it, she might still experience some atrophy. She hears this from industry friends and former students: they thought it was like riding a bicycle, something you never forget — then, after a year of using AI to code, they had a moment of "oh, I actually kind of forgot how to do that."
+
+So the difference is not whether there is risk — she has risk too — but that the **degree of risk is radically different** for someone with built expertise versus someone without it.
+
+### 12.3 Re-rating the roles
+
+With that in mind, she returns to the role list from Chapter 2, adding: AI generating a first draft for human revision, a complete first draft, an essay from an outline, and slides from an outline.
+
+She asks the audience to rate each on a scale from "always fine" to "never acceptable" — and then asks: **do your ratings differ for novices versus experts?** They should, and that is the moving target made concrete.
+
+![Figure 4　The responsible-AI-use loop: goals → red lines → dependency log → review → disclosure](/articles/staying-sharp-ai-for-learning/d3_responsible_loop_en.png)
+
+*Figure 4　The responsible-AI-use loop: goals → red lines → dependency log → review → disclosure*
+
+
+## 13. Disclosure: be specific, like a nutrition label
+
+The final section is disclosure and transparency.
+
+### 13.1 The "wouldn't want your parents to find out" test
+
+She opens by quoting *The Scarlet Letter*:
+
+> Be true, be true, be true. Show freely to the world if not your worst, yet some trait whereby the worst may be inferred.
+
+Do not hide the skeletons in the closet; be transparent about who you are and what you do.
+
+She adds a rule from Sunday school: if you would not want your parents to find out you did something, that is a good gut check that it was probably not a good idea in the first place.
+
+Which yields a disclosure guideline:
+
+> If transparency about your AI use would upset the people you interact with, it is probably not a good idea to use AI for that thing — whether you disclose or not.
+
+She adapts Hester Prynne's scarlet A for adultery into a modern scarlet A for being shamed for using AI, and discloses on the spot that the image on that slide was AI-generated with Google Nano Banana 2.1 specifically for the deck — the only AI-generated image, as far as she knows, in the entire course.
+
+### 13.2 Five elements of nutrition-label disclosure
+
+How to disclose? The core is **specificity**. She uses the replicability of scientific research as an analogy: describe the conditions so others can reproduce them. Applied to AI:
+
+| Element | What to do |
+|---|---|
+| **Name the model and version** | Say exactly which model and version |
+| **Identify the nature of the use** | Do not just write "Gemini was used for this paper." For what? Copy editing? Wrote the whole thing? Data analysis and charts? Be exact |
+| **Note ethical considerations** | E.g. if you used an LLM for sentiment analysis of social media, discuss the ethics of that use |
+| **Affirm authorship responsibility** | Briefly affirm you take responsibility for all content |
+| **Explain review steps** | State the specific steps you took to actively own that responsibility |
+
+Her reusable example:
+
+> During the preparation of this work, the authors used ChatGPT Copilot to copy-edit the manuscript. After using these tools, the authors reviewed and edited the content as needed. The authors take full responsibility for the content of the publication.
+
+Disclosure, she stresses, should be like a **nutrition label** — informative, specific, verifiable — not just the scarlet A.
+
+### 13.3 Community norms and reciprocity
+
+Finally she moves from the individual to the community:
+
+- If your community has no structure, norm, expectation, or formats and checklists to support standardized disclosure, then doing it alone draws more attention to you and is inherently shaming and silencing.
+- Still, whatever your view on AI use, one thing should be agreeable: **silence about AI use is never healthy.**
+- Contributing to a healthier transparency culture is something every academic community needs now; so do journalists, and so do regulations requiring politicians to disclaim AI-generated images or video in ads. A standardized approach puts everyone on a level playing field.
+
+Then **reciprocity**:
+
+- If faculty want students to cite AI use in their work, they should be willing to label AI use in their course materials.
+- This does not mean following identical rules, because impact on learners differs from impact on experts. So what looks like hypocrisy can be a rational difference — but even when it is rational, being transparent about the difference is a matter of respect and courtesy.
+
+She turns the same lens on AI companies:
+
+- A positive example: Anthropic publishes the system prompts given to Claude, while most other vendors do not — and those prompts significantly shape model behavior.
+- She also explains **model cards**, developed by Margaret Mitchell and Timnit Gebru while doing responsible-AI research at Google. Analogous to a nutrition label, a model card ships with a model and states: the training data, the algorithm, whether copyright provenance is proper, benchmark evaluations (especially bias across race, gender, culture, and geography), and intended target domains or prohibited uses.
+
+
+## 14. At a glance
+
+Compressed into one picture: start from the roles AI can play, apply the test "does it make me work harder?", pass through the four learning-science concepts, arrive at the prompts that make AI push you, then close the whole practice into a responsible loop of "goals → red lines → dependency log → review → disclosure."
+
+![Figure 5　At a glance: from the role spectrum to the responsible loop](/articles/staying-sharp-ai-for-learning/d4_at_a_glance_en.png)
+
+*Figure 5　At a glance: from the role spectrum to the responsible loop*
+
+Three lines worth carrying away:
+
+> Good AI use makes you spend more time on the same task, work harder, and struggle more.
+
+> Understanding a solution is "understand"; producing it yourself is "apply" — and AI tends to leave you on the shallow tier.
+
+> Silence about AI use is never healthy; disclosure needs community norms, not lone individuals.
+
+Bailey closes by noting there is no lecture next week (Thanksgiving), and the class returns on Tuesday for the final lecture of the quarter.
+
+---
+
+*Source: Stanford CS193T "Thinking with AI," Lecture 8, "Staying Sharp: How to Use AI for Learning," Cynthia Bailey, recorded 2026-11-17. These notes are a study compilation, not a verbatim translation of the course.*
