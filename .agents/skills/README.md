@@ -14,4 +14,6 @@
 
 调用示例：`/tools-explain2layer`、`/tools-socrates`、`/tools-talentdig`。
 
+同一批目录里还有 [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills)（MIT）的 26 个工程流程技能。先用 `using-agent-skills` 选定流程，再读对应的 `SKILL.md`。
+
 Hermes 若刚拷贝还不显示：在会话里执行 `/reload-skills`。

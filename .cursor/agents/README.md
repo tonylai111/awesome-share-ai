@@ -18,3 +18,5 @@
 ```
 
 在对应 Agent 里输入 `/tools` 即可筛选。Hermes 新装技能后执行一次 `/reload-skills`。
+
+另外装了 [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills)（MIT）的 26 个工程流程技能，同样放在上面四个目录里，例如 `using-agent-skills`、`test-driven-development`、`code-review-and-quality`。动手前先读 `using-agent-skills`，再打开对应技能。入口规则在 `.cursor/rules/agent-skills.mdc`。
