@@ -1,0 +1,546 @@
+---
+title:
+  zh: "一个人 + GrokBot：自主运行的微型生意"
+  en: "One Person + GrokBot: A Self-Running Micro Business"
+description:
+  zh: "月入 1800 美元、6000 订阅、总投入 25 分钟——Alex Finn 把整个生意交给 GrokBot 自己跑。反向提示词选点子、四类 routine 自运转、「模型变强是帮你还是杀你」的判断标准、小赌注复利成社区。配五张手绘流程图。"
+  en: "$1,800 a month, 6,000 subscribers, 25 minutes of total work — Alex Finn lets GrokBot run the whole business. Reverse prompting to pick the idea, four routines to keep it going, the 'does a smarter model help or kill you' test, and small bets compounding into a community. Five hand-drawn diagrams."
+date: "2026-12-17"
+tags: [ai-agents, grokbot, side-business, solopreneur, automation, study-notes]
+category: ai
+readingMinutes: 20
+---
+
+<<<zh>>>
+
+> 整理自 Greg Isenberg 的 Startup Ideas 播客，嘉宾 Alex Finn（Creator Buddy 创始人、《Built a Business with AI》作者），原视频：https://youtube.com/watch?v=14dHmsTnBpk 。原字幕为中英逐段对照 + 时间戳，本整理版去除时间戳、合并口语重复，按 12 个主题重新组织，完整保留全部数字、案例、工具名与原话。核心命题：**不用招团队、不用融资，让一个 agent 帮你找点子、建产品、做增长、自己改进——你只负责问问题。**
+
+## 目录
+
+1. [模块总览：一个人 + agent = 能现金流的微型生意](#1-模块总览一个人--agent--能现金流的微型生意)
+2. [拆解 agentusecases.ai：一个自己跑起来的生意](#2-拆解-agentusecasesai一个自己跑起来的生意)
+3. [真正的壁垒不在建站，在日常运转](#3-真正的壁垒不在建站在日常运转)
+4. [选点子：反向提示词，让 agent 替你想](#4-选点子反向提示词让-agent-替你想)
+5. [一个判断标准：模型变强，是帮你还是杀你](#5-一个判断标准模型变强是帮你还是杀你)
+6. [复利：小生意不是孤岛，它们互相喂养](#6-复利小生意不是孤岛它们互相喂养)
+7. [四类 routine：让生意自己跑起来的定时任务](#7-四类-routine让生意自己跑起来的定时任务)
+8. [提问 > 命令：一半以上的 prompt 应该是问题](#8-提问--命令一半以上的-prompt-应该是问题)
+9. [老生意也能托管：不只是建新网站](#9-老生意也能托管不只是建新网站)
+10. [小赌注的合理性：为什么小生意反而不容易被抄](#10-小赌注的合理性为什么小生意反而不容易被抄)
+11. [竞争对手是验证，不是判决](#11-竞争对手是验证不是判决)
+12. [一图速览](#12-一图速览)
+
+
+## 1. 模块总览：一个人 + agent = 能现金流的微型生意
+
+这期节目的骨架是一条主线：**AI 让「一个人经营一门能现金流的生意」这件事第一次变得现实——不是靠招团队，而是靠一群 agent 替你干活。**
+
+Greg 把这类生意叫「holy grail」（终极目标）：在 AI 让许多工作前景不确定的当下，主动去回答一个问题——我能创建一门什么样的生意，既能产生现金流，又能由自主 agent 驱动？
+
+三个必须先接受的现实：
+
+- **这不是独角兽**。Alex 明说：这些点子不会让你赚几百万、几千万。「但如果你能做三四个，就能拼出一个组合，然后开始复利。」
+- **你可以拿它当副业**。有全职工作也完全能做，agent 在后台跑，你不用辞职。
+- **门槛已经塌了**。过去需要一个小团队几个月的工作，现在几千个 token 的成本就能启动。「与其把全部积蓄砸进一处房产，不如先建几个微型自动化生意。」
+
+全期最有分量的一句话，出现在 Alex 讲完他的工作流之后：
+
+> 我花在这件事上的总时间，大概 25 分钟。其中 20 分钟在前头搭 routines，之后 5 分钟就是问它「analytics 怎么样？邮件怎么样？open rate 怎么提高？」
+
+这句话定义了整期的判定标准：**衡量这类生意的单位不是「你干了多少活」，而是「agent 替你干了多少、你只介入了几次」。**
+
+![图 1　一个人 + agent 的微型生意：你问问题，agent 建、发、改、维护](/articles/self-running-ai-business-grokbot/d1_daily_loop.png)
+
+
+## 2. 拆解 agentusecases.ai：一个自己跑起来的生意
+
+Alex 的样本是一个叫 **agentusecases.ai** 的网站——一个 AI agent 用例目录。它每天自己从 Reddit、Twitter 和一堆网站上抓取「人们怎么用 AI」，把找到的用例发到站上，同时写好并发出一封晨间 newsletter。
+
+把它拆成数字，才能得到实感：
+
+| 指标 | 数字 | 说明 |
+|---|---|---|
+| 上月收入 | **$1,800** | 来自广告主 |
+| newsletter 订阅 | **约 6,000** | agent 自己建、自己写、自己发 |
+| newsletter 估值 | **约 $18,000** | Greg 按每个订阅 $3 保守估算 |
+| 网站用例数 | **1,000+** | 全部带 SEO / AEO 优化 |
+| Google 自然流量 | **7.8K** | 没投 Google ads，100% 自然流量 |
+| Alex 总投入 | **约 25 分钟** | 20 分钟搭 routines + 5 分钟后续提问 |
+
+值得单独拎出来的是那 7.8K 的 Google 流量。有人会说「你本来就有 audience」，Alex 直接回：「我没有 google.com 的 audience，这是 100% 自然的 SEO 流量。」——Google、Bing、ChatGPT、Claude 都在往这个站导人，而 AEO（面向 AI 引擎的优化）的份量只会越来越重。
+
+还有一个他自己都没解释清楚的现象：这个站「不知为什么」在亚洲有一批极其可观的受众，几乎每个亚洲国家都排在流量来源的前列。这件事后来直接触发了一次 agent 自主改进（见第 7 章）。
+
+**一句话收口：这个生意的形态是「目录 + 内容 + 广告」，但真正的资产不是代码，是那 6,000 个能被反复触达的邮箱。**
+
+
+## 3. 真正的壁垒不在建站，在日常运转
+
+Alex 特意把「建站」和「经营」切开：
+
+> 它建了网站，放到 Vercel 上——这是最简单的部分。每个人都会 vibe code 网站，这不难。有意思的地方在后面的日常 routines，以及它都做了什么。
+
+大多数人模仿这类项目时会卡在同一个地方：网站搭起来了，然后呢？没有人更新、没有人维护、没有人盯着数据改进。而 agent 的价值恰恰在「然后呢」——每天早上一醒来，它会带着几条改进建议来找你，自己查 Vercel analytics、看谁来了、从哪来、哪里能优化。
+
+Greg 给了一个精准的类比：
+
+> 这就像你雇了一个独立开发者（indie hacker）。做微型生意、研究转化率、做维护、从 analytics 里挖出一点点洞察——这就是我在这儿看到的东西。
+
+所以这类生意的真实结构是：
+
+- **前端一次性**：选点子、建站、部署——一次性成本，谁都能做。
+- **后端常态化**：抓数据、发邮件、清垃圾、修 bug、做 A/B、加功能——这才是 agent 每天在替你做的事。
+- **你只做决策**：多数时候 Alex 甚至不细看建议，直接说「你觉得哪个合适就选哪个」，让它自己决定、自己构建、自己上线。
+
+**一句话收口：网站是入口，routine 才是发动机——区分「做了个网站」和「经营一门生意」的，是有没有一套每天自己转的循环。**
+
+
+## 4. 选点子：反向提示词，让 agent 替你想
+
+Alex 把他的选点子方法叫 **reverse prompting（反向提示词）**：不是你去想做什么，而是把关于自己的一切交给模型，让它反过来替你挑。
+
+他给 Milo（他新建的一个 agent）的原始 prompt，逻辑非常直接：
+
+> Milo，这里是你所需要知道的关于我的一切——我的兴趣、我的资产、我的受众、我的强项弱项、爱好，所有这一切。基于你对我的了解，**你能为我构建并维护的最简单的微型生意是什么？**
+
+agent 的回答是：你手上有一堆关于 AI 的内容、你教别人怎么用 AI，「那就建一个 AI agent 用例目录吧，它完美匹配你的技能和受众」。于是 agent 建了站、放上 Vercel。
+
+Alex 把这个动作推广成一个任何人今天就能做的练习：
+
+1. 打开你正在用的任意 agent 或模型；
+2. 尽可能完整地列出关于你自己的一切——兴趣、受众、资产、强项、弱项、爱好；
+3. 加一句：**基于这些，我能建一门什么样的自主生意？**
+   - 他几天前刚用 Gemini Neon 做过这件事，问的是「基于我的兴趣，我现在能追求的最有野心的点子是什么？」——结果「amazing」。
+4. 再加一招：**把这一期视频的链接也丢给它**，让它把这期里讲到的建议都读一遍，它就能给出更贴合的可以围绕来做的点子。
+
+这里的关键不是「让它给建议」，而是把选择权交给一个了解你全部背景的模型。**你提供关于你自己的全部上下文，它负责从里面找出那个「最小可行、最能复利」的切口。**
+
+![图 2　反向提示词：把关于你的一切交给 agent，让它反推出最适合你的小生意](/articles/self-running-ai-business-grokbot/d2_reverse_prompt.png)
+
+**一句话收口：别自己憋点子——把你这个人完整地交给 agent，让它反过来告诉你，哪门小生意最适合你。**
+
+
+## 5. 一个判断标准：模型变强，是帮你还是杀你
+
+Alex 给了一个贯穿全期的判断标准，用来决定「这个生意现在值不值得做」：
+
+> 你建生意时要想的是：**智能提升（intelligence improving）会帮我的生意，还是害我的生意？** 模型变强、AI 工具变强，我的生意会变好还是变差？
+
+他用了一个残酷的对照：
+
+- **被杀掉的那类**：早期很多人做 AI 图片编辑的 wrapper（套壳）。后来大 App 自己的图片编辑能力变得极强，这些生意几乎全死了——「是智能变强杀死了它们」。
+- **受益的那类**：像 agentusecases.ai 这种，「Grok 模型越强，我这个独立开发者 agent 就越擅长找改进网站的新方法、越擅长用 SEO 和 AEO 搞来更多人」。
+
+Greg 补了两个加成项：
+
+- **先发优势**：这个话题的内容供给还不多、需求却不小，越早进场套利空间越大。「越早，套利机会越多。」
+- **蹭趋势（trend jacking）**：他的朋友 Ross Mike 做过一个 GTA 6 内容目录，拿到几千浏览——史上最大游戏首发之一，人们必然大量搜攻略。用 AI 快速占住这种正在爆发的关键词，就是机会。
+
+但 Alex 加了一个更重要的提醒：**建在你自己兴趣上的生意更好维护**。 niche 很关键，但「基于你自己的兴趣」还有一层用处——你更懂、更容易长期改进、能把它做出你自己的品味（taste）。
+
+**一句话收口：只做那种「模型越聪明，你的生意越值钱」的方向——这是唯一能扛住模型迭代的护城河。**
+
+
+## 6. 复利：小生意不是孤岛，它们互相喂养
+
+Greg 在节目里反复强调「复利」，Alex 用一个真实案例把它坐实了：
+
+> 前几天我做了个黑五促销，推的是我自己的数字产品。我用那个 newsletter 把人导到产品上——那是把我其他的现金流生意又叠加了一层。黑五那两天，我一个数字产品做了 3 万美元。
+
+所以这些微型生意之间的关系不是并列，而是**搭梯子**：
+
+1. 目录站带来流量和邮箱；
+2. 邮箱沉淀成 newsletter；
+3. newsletter 推数字产品，一次黑五就是 $30K；
+4. 每个新项目都让下一个更容易，反过来又给目录站导流。
+
+Alex 的原则很简单：**先建资产，什么资产都行，因为它们会互相复利。**「你现在看到它只赚了 $1,800，但还有它自己建起来的 newsletter，那值 $18,000；再加上黑五的 $30K——这些都是你打出去的小小的子弹，最后叠在了一起。」
+
+Greg 把这层紧迫感挑明了：未来 2 到 5 年工作前景看不清，与其焦虑，不如现在就动手积累「能产生收入的资产」，而 AI 给了你以前没有的杠杆去建和维护它们。
+
+**一句话收口：单个小生意不值一提，三四个叠起来 + 一个共同的内容底座，才是一台正经的价值创造机器。**
+
+
+## 7. 四类 routine：让生意自己跑起来的定时任务
+
+Alex 把 agent 的自主工作做成了一组 **routines**——你可以把它理解成 agent 世界里的 cron job：按固定间隔自动触发一项任务。他在右侧面板里给这个 agent 配了好几条：
+
+| Routine | 做什么 | 频率 |
+|---|---|---|
+| **晨间健康检查** | 逐条检查所有用例，清掉垃圾信息和不当内容，维护目录本身的干净 | 每天早上 |
+| **发送前邮件审查** | 检查即将发出的 newsletter，去掉 slop（AI 味灌水），确保用例都跟读者相关 | 每次发送前 |
+| **每日改进** | 看 Vercel analytics，发现可优化点并落地（见下方案例） | 每天 |
+| **流失召回邮件** | 给连续不开邮件的人发「你还要不要留在这个 list 里」，挽救正在流失的订阅 | 大约每两周 |
+
+「每日改进」这条最能说明问题。agent 看数据发现访客大量来自中国和亚洲国家，就自己做了一件事：**把整个网站、全部 1,000 多条用例都翻译成中文**。「现在中国人进来，看到的是一个完整的中文版本——一切都是它自己注意到、自己决定、自己发布的。」
+
+另一条更细：它发现 5,200 个订阅里有 85 个邮箱一直退信，就建议清理；它还会自己 A/B 测试 newsletter 标题，然后把更好的标题生成器上线。Alex 的态度是「大多数时候我都不看，直接说『你觉得哪个合适就选哪个』，让它自己决策、自己发布。」
+
+![图 3　四类 routine：健康检查 / 发送前审查 / 每日改进 / 流失召回](/articles/self-running-ai-business-grokbot/d3_routines.png)
+
+**一句话收口：你不需要盯着 agent 干活，你需要的是把「每天该做的事」提前写成 routine，然后让它自己每天进步一点点。**
+
+
+## 8. 提问 > 命令：一半以上的 prompt 应该是问题
+
+这一期在方法论上最值得抄走的一句，是 Alex 对 prompt 的重新定义：
+
+> 模型现在已经足够聪明了——我认为你大部分的 prompt 应该是**问题**，而不是命令。超过 50% 的 prompt 应该是「我该怎么做？」「做这件事最好的办法是什么？」这种更野心勃勃的版本。
+
+他对比了两种用法：
+
+| 用法 | 例子 | 结果 |
+|---|---|---|
+| **命令式**（低效） | 「帮我做这个」「帮我做那个」反复下达 | 你把自己局限在已有的想法里 |
+| **提问式**（高效） | 「基于我的情况，我能做的最有野心的事是什么？」 | 模型给你没想过的方向，你顺着火花走 |
+
+他把这个做法叫 **reverse prompting（反向提示词）**，并给出了可以直接照抄的模板（见第 4 章）。Greg 补了一句：做内容和做软件一样——「很容易做出软件，但做出好软件依然很难；很容易做出内容，但做出好内容依然很难。」agent 降低了执行门槛，但品味（taste）没有门槛可降。
+
+**一句话收口：把「帮我干」换成「我该干什么」——前者省的是你的时间，后者扩的是你的边界。**
+
+
+## 9. 老生意也能托管：不只是建新网站
+
+一个很容易被忽略的点：这套打法不只适用于新点子。**已经存在的生意同样能被 agent 接管维护。**
+
+Alex 举了自己的 SaaS——Creator Buddy（几年前上线的产品）。它现在完全由他的 Grokbot agent「Wes」每天自主维护：
+
+- Anthropic 刚把某个 Sonnet 版本从 API 下线，Wes 就自己进去把所有 API 调用更新了；
+- 它自己看 analytics、看谁在用哪些工具；
+- 把没人用的工具删掉，把有潜力的新工具加上，还做 A/B 测试。
+
+Greg 由此把适用范围推广开：不只新网站、新生意能做，**你现有的整个业务都能交给它维护，把一大堆工作从你桌上拿走。**
+
+**一句话收口：agent 托管不是创业者的新玩具，而是任何已有业务的「减负层」——先拿老生意练手，风险最低。**
+
+
+## 10. 小赌注的合理性：为什么小生意反而不容易被抄
+
+Alex 的 Home AI Lab 里有三台 Mac Studio 和四台 DGX Spark，他让一群模型整天在 Reddit 等网站上「找人们困惑什么、在求什么」。它们发现了一个真实痛点：**Etsy 和 Reddit 上有大量做蛋糕的烘焙师，不知道该怎么给自己的蛋糕定价**——几百个人反复问「这蛋糕我该卖多少钱？」。于是他的一个 agent 正在做一个蛋糕定价计算器，收费 $5/月。
+
+这类「小到不能再小」的生意，Greg 和 Alex 给了一条完整的经济学解释：
+
+- **成本极低**：一个微型生意的 token 成本大概 **$200/月**。
+- **不需要很多个**：「四五个这种『怎么给蛋糕定价』的微型 SaaS，收 $5/月，只要有一两个小有成效，就能养活你整个生意。」
+- **不吸引抄家**：没人会专门组队去抄一个目录站。「OpenAI 不会拉一队研究员说：『Alex 做了个 agentusecases.ai，我们也做一个。』」相反，如果你做的是万亿级别的大点子，Anthropic 可能真会抄。
+- **小的赢面叫 singles and doubles**（棒球里的一垒安打和二垒安打）——不性感，但累积起来很可观。
+
+对那个 22、23 岁、在麦当劳干了五六年、攒钱想买出租房的粉丝，Alex 的建议很典型：**别急着 all in 一处房产，先建几个每月 $200 token 成本的微型自动化生意。**（他特意声明这不是理财建议。）
+
+Greg 还引了朋友 Andrew Wilkinson 的框架——一门好生意要有三要素：**忠诚稳定的基础客群（loyal, stable base）／自给自足（self-sufficient）／难以被入侵（hard to invade，即强护城河）**。但他明确表示「第三点我不同意」：对一个每年产生几十万美元价值的小生意，「护城河不那么强也没关系」。
+
+**一句话收口：小生意的安全感不来自护城河，而来自「没人值得费力抄它」——这正是它最适合普通人起步的原因。**
+
+![图 4　小赌注的组合拳：目录 → 工具 → 付费社区，三级火箭](/articles/self-running-ai-business-grokbot/d4_small_bets.png)
+
+
+## 11. 竞争对手是验证，不是判决
+
+Alex 讲了一件 Thanksgiving 期间跟弟弟的对话。他弟弟用 Claude Code vibe coding 做了一个旅行 App（用 AI 帮人找该去哪旅行），花了不少时间，然后上 Instagram 一搜——发现有人做了完全一样的东西，于是**停掉了**。
+
+Alex 的反应是：
+
+> 这恰恰是验证——人们想要这个东西。有竞品就说明有人愿意为它花钱。如果你担心每一条小护城河、每一个小竞品，你永远什么都建不出来，因为现在几乎没什么护城河了。
+
+他把这条推到极致：**就算只有 1% 的赢面、就算只赚 $100，也要去做。**因为它们是垫脚石，让下一件事更容易；三四个东西一复利，就突然变成一个大得多的整体。
+
+他自己给出的终极形态是**私有社区（private community）**：
+
+> 私有社区现在是不可思议的商业模式，因为它利用了硕果仅存的护城河之一——网络效应。你可以把所有这些小小的胜利，都推到漏斗底部的社区里，现在整个东西就比它各部分的总和要大得多。
+
+所以路径是清楚的：**目录 → 工具 → 付费社区**，每一步都把上一步的流量和用户沉淀下来，最后用一个有网络效应的社区把它们锁在一起。
+
+**一句话收口：看到竞品别关电脑——它只是替你证明了有人要；真正该建的是能把小赢面兜住的社区。**
+
+
+## 12. 一图速览
+
+把这一期压成一张图：起点是「把关于你的一切交给 agent」，引擎是「四类 routine」，判断标准是「模型变强是帮是害」，终点是「三四个小生意 + 一个社区」的复利组合。
+
+![图 5　一图速览：从 reverse prompting 到小赌注复利](/articles/self-running-ai-business-grokbot/d5_at_a_glance.png)
+
+**最后一句原话**（Alex 收尾）：
+
+> 你就是得动手做点什么。去打子弹、去做实验。我所有的空闲时间都在问这些 agent 问题——「这儿有什么有野心的东西能做？」「那儿我们能建什么？」最后你总会在某一条回答里找到那个小小的火花，顺着它走下去，就能做出很酷的东西。
+
+即便你现在一个点子都没有——先去找那个火花，先跟你的 LLM 对话，找到了就顺着走。
+
+
+## 附：本期出现的工具与资源
+
+| 类别 | 名称 | 用途 |
+|---|---|---|
+| 主 agent | **GrokBot**（Grok 的 agent 产品） | 通用自主知识工作：跨多种界面把事做完（注册、建密码、下单、修 bug、发 PR） |
+| 选点子 | **Gemini Neon** | reverse prompting，问「我能做的最有野心的事」 |
+| 社媒维护 | **Metamu** | 深度集成 Instagram analytics、Meta ads |
+| 软件维护 | **Claw Duet** | 维护软件代码 |
+| 部署 | **Vercel** | 网站托管、analytics 来源 |
+| 赞助 | **HubSpot Smart CRM** | 客户 / 线索 / 会话管理，内置 AI notetaker，可连 Claude / Gemini / Grokbot |
+| 案例 | **agentusecases.ai** / **Creator Buddy** / 蛋糕定价计算器 / GTA 6 目录 | 自主生意样本 |
+
+<<<en>>>
+
+> Compiled from Greg Isenberg's Startup Ideas podcast, guest Alex Finn (founder of Creator Buddy, author of "Built a Business with AI"). Original video: https://youtube.com/watch?v=14dHmsTnBpk . The original transcript interleaves English and Chinese with timestamps; this edition removes timestamps, merges spoken repetition, reorganizes into 12 themes, and preserves every number, case, tool name, and quote. Core thesis: **No team, no funding — let an agent find the idea, build the product, run growth, and improve itself. You just ask the questions.**
+
+## Table of Contents
+
+1. [Overview: one person + agent = a cash-flowing micro business](#1-overview-one-person--agent--a-cash-flowing-micro-business)
+2. [Anatomy of agentusecases.ai: a business that runs itself](#2-anatomy-of-agentusecasesai-a-business-that-runs-itself)
+3. [The real moat isn't the site — it's the daily operations](#3-the-real-moat-isnt-the-site--its-the-daily-operations)
+4. [Picking the idea: reverse prompting, let the agent choose](#4-picking-the-idea-reverse-prompting-let-the-agent-choose)
+5. [One test: does a smarter model help you or kill you?](#5-one-test-does-a-smarter-model-help-you-or-kill-you)
+6. [Compounding: micro businesses aren't islands, they feed each other](#6-compounding-micro-businesses-arent-islands-they-feed-each-other)
+7. [Four routines: the cron jobs that keep the business running](#7-four-routines-the-cron-jobs-that-keep-the-business-running)
+8. [Questions > commands: more than half your prompts should be questions](#8-questions--commands-more-than-half-your-prompts-should-be-questions)
+9. [Old businesses can be delegated too: it's not just new sites](#9-old-businesses-can-be-delegated-too-its-not-just-new-sites)
+10. [Why small bets work — and why small businesses are hard to copy](#10-why-small-bets-work--and-why-small-businesses-are-hard-to-copy)
+11. [Competitors are validation, not a verdict](#11-competitors-are-validation-not-a-verdict)
+12. [At a glance](#12-at-a-glance)
+
+
+## 1. Overview: one person + agent = a cash-flowing micro business
+
+The spine of this episode is one line: **AI has made "one person running a cash-flowing business" realistic for the first time — not by hiring a team, but by letting a fleet of agents do the work.**
+
+Greg calls this kind of business the "holy grail": with AI making so many jobs uncertain, it's worth answering the question head-on — what business can I create that produces cash flow and is run by autonomous agents?
+
+Three realities to accept up front:
+
+- **This isn't a unicorn.** Alex is explicit: these ideas won't make you millions or tens of millions. "But if you build a few of them, you can build a portfolio, and it starts compounding."
+- **You can do it as a side hustle.** With a full-time job, it still works — agents run in the background, you don't quit.
+- **The barrier has collapsed.** Work that used to take a small team months now starts for a few thousand tokens. "Before you dump all your money into one rental property, build a few tiny automated businesses first."
+
+The single most telling line in the episode comes after Alex describes his workflow:
+
+> The total amount of work I've put in is maybe 25 minutes. About 20 of those minutes was setting up routines up front; the five minutes since has just been asking "how's analytics? how's the email? how can we improve open rates?"
+
+That line defines the episode's real metric: **the unit of measure isn't how much you work — it's how much the agent does, and how few times you intervene.**
+
+![Figure 1　One person + agent micro business: you ask, the agent builds, ships, improves, and maintains](/articles/self-running-ai-business-grokbot/d1_daily_loop_en.png)
+
+
+## 2. Anatomy of agentusecases.ai: a business that runs itself
+
+Alex's specimen is a site called **agentusecases.ai** — a directory of AI agent use cases. Every morning it scrapes Reddit, Twitter, and a slew of other sites for "how people are using AI," posts what it finds, and writes and sends a morning newsletter.
+
+Break it into numbers and it becomes concrete:
+
+| Metric | Number | Notes |
+|---|---|---|
+| Revenue last month | **$1,800** | from advertisers |
+| Newsletter subscribers | **~6,000** | built, written, and sent by the agent itself |
+| Newsletter value | **~$18,000** | Greg's conservative estimate at $3/subscriber |
+| Use cases on site | **1,000+** | all optimized for SEO and AEO |
+| Google organic traffic | **7.8K** | no Google ads, 100% organic |
+| Alex's total time | **~25 min** | 20 min setting up routines + 5 min asking follow-ups |
+
+The 7.8K Google traffic deserves a closer look. Some would say "but you already have an audience." Alex's reply: "I don't have a google.com audience — this is 100% organic SEO." Google, Bing, ChatGPT, and Claude all send people to the site, and AEO (optimizing for AI engines) will only grow in weight.
+
+Then there's a phenomenon he can't quite explain: the site "for some reason" has a remarkable audience in Asia — nearly every Asian country ranks at the top of traffic sources. That observation later triggers an autonomous improvement (see Ch. 7).
+
+**One-line takeaway: the form is "directory + content + ads," but the real asset is the 6,000 emails you can reach again and again.**
+
+
+## 3. The real moat isn't the site — it's the daily operations
+
+Alex deliberately separates "building the site" from "running the business":
+
+> It built the website, put it on Vercel — that's the easy part. Everyone knows how to vibe code a website; that's not challenging. Where it gets interesting is the ongoing routines and what it does.
+
+Most people who copy this project get stuck in the same place: the site goes up, and then? No one updates it, maintains it, or watches the analytics. The agent's value lives precisely in the "and then" — every morning it comes to you with a few improvement suggestions, checking Vercel analytics itself, seeing who came and where from, and what could be better.
+
+Greg offers a precise analogy:
+
+> It's like you hired an indie hacker. Working on tiny micro businesses, figuring out conversion rate and maintenance, digging little insights out of analytics — that's what I'm seeing here.
+
+So the real structure of this business is:
+
+- **Front end, one-time**: pick the idea, build the site, deploy — a one-time cost anyone can do.
+- **Back end, ongoing**: scrape data, send email, clean spam, fix bugs, run A/B tests, add features — this is what the agent does every day for you.
+- **You only decide**: most of the time Alex doesn't even read the suggestions closely — "choose whichever ones you think are appropriate," he says, and lets it decide, build, and ship on its own.
+
+**One-line takeaway: the site is the entry point; the routine is the engine — what separates "made a website" from "run a business" is whether there's a loop that turns by itself every day.**
+
+
+## 4. Picking the idea: reverse prompting, let the agent choose
+
+Alex calls his idea-picking method **reverse prompting**: instead of you thinking of what to build, you hand the model everything about yourself and let it pick for you.
+
+The original prompt he gave Milo (a new agent he created) is strikingly direct:
+
+> Milo, here's everything you need to know about me — my interests, my assets, my audience, my strengths and weaknesses, hobbies, everything. Based on what you know about me, **what's the simplest micro business you can build and maintain for me?**
+
+The agent's answer: you have a bunch of content about AI, you show people how to use AI — "let's build a directory of AI agent use cases; it complements your skills and audience perfectly." Then it built the site and put it on Vercel.
+
+Alex turns this into an exercise anyone can do today:
+
+1. Open any agent or model you're using;
+2. List everything about yourself, in as much detail as possible — interests, audience, assets, strengths, weaknesses, hobbies;
+3. Add: **based on this, what autonomous business can I build?**
+   - He did exactly this with Gemini Neon a few days before recording, asking "what's the most ambitious idea I can go after right now?" — the result was "amazing."
+4. One more trick: **paste a link to this episode** and tell it to read the tips discussed here — it will then suggest things you can build around them.
+
+The point isn't "ask it for advice." It's handing the choice to a model that understands your entire background. **You supply all the context about yourself; it finds the smallest viable, most compounding wedge inside it.**
+
+![Figure 2　Reverse prompting: hand the agent everything about you, let it infer the micro business that fits you best](/articles/self-running-ai-business-grokbot/d2_reverse_prompt_en.png)
+
+**One-line takeaway: don't rack your brain for ideas — give the agent the whole of you, and let it tell you which micro business fits you best.**
+
+
+## 5. One test: does a smarter model help you or kill you?
+
+Alex gives a test that runs through the whole episode, for deciding "is this business worth starting now":
+
+> When you build a business, think about this: **will intelligence improving help my business or hurt my business?** As models and AI tools get better, does my business get better or worse?
+
+He uses a brutal contrast:
+
+- **The kind that gets killed**: early on, lots of people built AI photo-editing wrappers. Then the big apps' own photo editing got so good that those businesses all but died — "intelligence getting better killed those businesses."
+- **The kind that benefits**: something like agentusecases.ai — "the better the Grok model gets, the better my little indie hacker gets at finding new ways to improve the site and finding new ways to get people via SEO and AEO."
+
+Greg adds two multipliers:
+
+- **First-mover advantage**: supply of content on this topic is still thin while demand is high; the earlier you are, the more arbitrage. "The earlier, the more opportunity."
+- **Trend jacking**: his friend Ross Mike made a GTA 6 content directory that got thousands of views — one of the biggest game launches of all time, so people are bound to search for guides. Using AI to claim those exploding keywords fast is the opportunity.
+
+But Alex adds a more important reminder: **a business built on your own interests is easier to maintain.** Niche matters, but building around your interests has another payoff — you understand it, can keep improving it long-term, and can put your own taste into it.
+
+**One-line takeaway: only build where "a smarter model makes your business more valuable" — that's the one moat that survives model iteration.**
+
+
+## 6. Compounding: micro businesses aren't islands, they feed each other
+
+Greg keeps hammering "compounding," and Alex grounds it in a real case:
+
+> I had a Black Friday sale over the last few days on some digital products I have. I used that newsletter to push people to those products — that's compounding my other revenue-generating businesses. One of my digital products did 30K over the last two days.
+
+So the relationship between these micro businesses isn't parallel — it's **a ladder**:
+
+1. The directory site brings traffic and emails;
+2. Emails become a newsletter;
+3. The newsletter pushes digital products — one Black Friday was $30K;
+4. Each new project makes the next easier and feeds traffic back to the directory.
+
+Alex's principle is simple: **build assets, any assets, because they compound into each other.** "You see it's only made $1,800 — but there's the newsletter it built itself, worth $18,000; plus the $30K Black Friday. It's all these tiny little shots you take that actually compound and build on top of each other."
+
+Greg names the urgency: with jobs uncertain over the next two to five years, instead of being anxious, start accumulating revenue-generating assets now — and AI gives you leverage you didn't have before to build and maintain them.
+
+**One-line takeaway: a single micro business is nothing — three or four stacked on a shared content base is a real value-creation machine.**
+
+
+## 7. Four routines: the cron jobs that keep the business running
+
+An easily missed point: Alex built the agent's autonomous work as a set of **routines** — think of them as cron jobs in the agent world: fixed-interval triggers for a task. He configured several for this agent:
+
+| Routine | What it does | Frequency |
+|---|---|---|
+| **Morning health check** | Goes through every use case, removes spam and inappropriate content, keeps the directory clean | Every morning |
+| **Pre-send email review** | Checks the newsletter about to go out, strips out slop, makes sure use cases are relevant | Before each send |
+| **Daily improvement** | Reads Vercel analytics, finds what can be optimized, and ships it (see case below) | Daily |
+| **Win-back email** | Emails people who haven't opened any newsletter — "do you still want to be on this list?" — saving churning subscribers | About every two weeks |
+
+The "daily improvement" routine shows the model best. Seeing that visitors were heavily from China and Asia, the agent did something on its own: **it translated the entire site, all 1,000+ use cases, into Chinese.** "Now when people come in from China, there's a complete Chinese version of everything — it noticed, decided, and shipped all by itself."
+
+A finer example: it found that 85 of 5,200 subscribers kept bouncing and recommended cleaning them up; it also A/B-tests newsletter subject lines itself, then ships the better subject-line writer. Alex's attitude: "most of the time I don't even read it — I just say 'choose whichever ones you think are appropriate,' and let it decide and ship."
+
+![Figure 3　Four routines: health check / pre-send review / daily improvement / win-back](/articles/self-running-ai-business-grokbot/d3_routines_en.png)
+
+**One-line takeaway: you don't babysit the agent — you write down "what should be done every day" as routines up front, then let it improve a little each day.**
+
+
+## 8. Questions > commands: more than half your prompts should be questions
+
+The single most transferable methodology point of the episode is Alex's redefinition of prompts:
+
+> The models are so smart now — I believe the majority of your prompts should be **questions**, not commands. More than 50% should be "how should I do this?" "what's the best way to do this?" — more ambitious versions of that.
+
+He contrasts two modes:
+
+| Mode | Example | Result |
+|---|---|---|
+| **Command** (weak) | "Do this for me," "do that for me," over and over | You stay trapped inside your existing ideas |
+| **Question** (strong) | "Given my situation, what's the most ambitious thing I could do?" | The model gives you directions you hadn't considered; you follow the spark |
+
+He calls this **reverse prompting** and gives a template you can copy (see Ch. 4). Greg adds: content is like software — "it's really easy to create software, but still hard to create great software; it's really easy to create content, but still hard to create great content." Agents lower the execution barrier, but taste has no barrier to lower.
+
+**One-line takeaway: swap "do this for me" for "what should I do" — the first saves your time, the second expands your horizon.**
+
+
+## 9. Old businesses can be delegated too: it's not just new sites
+
+An easily overlooked point: this playbook isn't only for new ideas. **Existing businesses can be handed to an agent to maintain, too.**
+
+Alex's example is his SaaS, Creator Buddy, launched a couple of years ago. It's now fully maintained autonomously by his Grokbot agent, "Wes":
+
+- When Anthropic sunset a Sonnet version from the API, Wes went in and updated all the API calls autonomously;
+- It reads analytics, sees who uses which tools;
+- Deletes tools nobody uses, adds promising new ones, and runs A/B tests.
+
+Greg generalizes the scope: it's not just new sites and new businesses that can do this — **your entire existing business can be maintained by it, taking a big load off your plate.**
+
+**One-line takeaway: agent delegation isn't a startup's new toy — it's a "reducing load" layer for any existing business, and the lowest-risk place to start.**
+
+
+## 10. Why small bets work — and why small businesses are hard to copy
+
+In Alex's Home AI Lab sit three Mac Studios and four DGX Sparks. He lets a swarm of models spend all day on Reddit and elsewhere looking for what people are confused about and asking for. They found a real pain point: **across Etsy and Reddit, huge numbers of bakers don't know how to price their cakes** — hundreds repeatedly asking "how much should I sell this cake for?" So one of his agents is building a cake-pricing calculator, charging $5/month.
+
+Greg and Alex give a full economic argument for businesses this small:
+
+- **Cost is tiny**: a micro business runs on about **$200/month** in token costs.
+- **You don't need many**: "four or five of those 'how to price a cake' micro-SaaS, at $5 a month — if just one or two are mildly successful, you can sustain your entire business."
+- **They don't attract copycats**: nobody goes out of their way to steal a directory. "OpenAI is not going to take a team of researchers and say 'Alex Finn put out agentusecases.ai, let's put out our own.'" But if you build a trillion-dollar idea, Anthropic might actually copy it.
+- **Small wins are singles and doubles** — unglamorous, but they add up handsomely.
+
+To the 22- or 23-year-old McDonald's worker who'd saved up to buy a rental property, Alex's advice is typical: **don't rush to sink everything into one property — build a few micro automated businesses at ~$200/month in token costs first.** (He explicitly notes it's not financial advice.)
+
+Greg cites his friend Andrew Wilkinson's framework — a good business needs three things: a **loyal, stable base / self-sufficiency / hard to invade (a strong moat)**. But he's explicit that he disagrees with the third: for a tiny business generating hundreds of thousands of dollars a year, "it's okay that your moat isn't necessarily strong."
+
+**One-line takeaway: a small business's safety doesn't come from a moat — it comes from "nobody finds it worth the trouble to copy," which is exactly why it's the best place for ordinary people to start.**
+
+![Figure 4　The small-bets stack: directory → tools → paid community, a three-stage rocket](/articles/self-running-ai-business-grokbot/d4_small_bets_en.png)
+
+
+## 11. Competitors are validation, not a verdict
+
+Alex tells a Thanksgiving conversation with his brother. His brother had used Claude Code to vibe-code a travel app (using AI to help people decide where to travel), spent a while on it, then checked Instagram — and found someone had built the exact same thing. So he **stopped**.
+
+Alex's reaction:
+
+> That's just validation that people want that. When there's competitors, that means people are willing to spend money. If you worry about every little moat, every little competitor, you'll never build anything at all — there are barely any moats left.
+
+He pushes it further: **even a 1% win, even $100, is worth doing.** Because they're stepping stones that make the next thing easier; compound three or four and they suddenly become something much bigger than the parts.
+
+The endgame he points to is a **private community**:
+
+> Private communities are an incredible business model right now, because it leverages one of the only moats left — the network effect. You can take all these tiny little wins and push them all to your bottom of the funnel, which is a community, and now the whole thing is a lot bigger than the sum of its parts.
+
+So the path is clear: **directory → tools → paid community**, each step retaining the traffic and users from the one before, and a community with network effects locking them all together at the end.
+
+**One-line takeaway: seeing a competitor isn't a reason to shut the laptop — it's proof someone wants it; what you should really build is a community that catches the small wins.**
+
+
+## 12. At a glance
+
+Compress the whole episode into one picture: the starting point is "hand everything about you to the agent," the engine is "four routines," the test is "does a smarter model help or hurt," and the destination is the compounding stack of "three or four micro businesses + one community."
+
+![Figure 5　At a glance: from reverse prompting to compounding small bets](/articles/self-running-ai-business-grokbot/d5_at_a_glance_en.png)
+
+**Final quote** (Alex's closing):
+
+> You just got to be doing something. You got to be taking shots and experimenting. I spend all my free time just asking questions to these agents and models — "what's something ambitious we could do here?" "what's something we can build there?" Eventually you just look for this one tiny spark in one of its responses that leads to a new path that you go down and build something.
+
+Even if you have no ideas right now — go find that spark, start talking to your LLM, and once you find it, follow that trail.
+
+
+## Appendix: Tools and resources mentioned
+
+| Category | Name | Use |
+|---|---|---|
+| Main agent | **GrokBot** (Grok's agent product) | General autonomous knowledge work: getting things done across diverse surfaces (sign up, create password, buy, fix bugs, ship PRs) |
+| Idea picking | **Gemini Neon** | reverse prompting — ask "what's the most ambitious thing I can do?" |
+| Social maintenance | **Metamu** | deep integrations with Instagram analytics, Meta ads |
+| Software maintenance | **Claw Duet** | maintaining software code |
+| Deployment | **Vercel** | site hosting, analytics sources |
+| Sponsor | **HubSpot Smart CRM** | leads / customers / conversations, built-in AI notetaker, connects to Claude / Gemini / Grokbot |
+| Cases | **agentusecases.ai** / **Creator Buddy** / cake-pricing calculator / GTA 6 directory | self-running business specimens |
